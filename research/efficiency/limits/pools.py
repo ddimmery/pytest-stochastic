@@ -35,13 +35,17 @@ def main():
         out[f"{name}/sd40"] = baseline_sd(prob)
         for variant in ("healthy", "broken"):
             rng = np.random.default_rng([7, len(name), 0 if variant == "healthy" else 1])
-            out[f"{name}/{variant}"] = np.array([prob.sample(rng, variant) for _ in range(N[name])])
+            out[f"{name}/{variant}"] = np.array(
+                [prob.sample(rng, variant) for _ in range(N[name])]
+            )
         print(f"{name}: {time.time() - t:.1f}s", flush=True)
     np.savez(HERE / "pools.npz", **out)
     for k, v in out.items():
         if np.ndim(v):
-            print(f"{k:28} n={len(v)} mean={v.mean():.5f} sd={v.std():.5f} "
-                  f"min={v.min():.5f} max={v.max():.5f}")
+            print(
+                f"{k:28} n={len(v)} mean={v.mean():.5f} sd={v.std():.5f} "
+                f"min={v.min():.5f} max={v.max():.5f}"
+            )
         else:
             print(f"{k:28} {v:.5f}")
 

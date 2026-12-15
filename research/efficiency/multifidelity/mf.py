@@ -76,6 +76,7 @@ def make_config(claim, **over):
         failure_prob=c["failure_prob"],
         miss_prob=c["miss_prob"],
         bounds=c.get("bounds"),
+        variance=c.get("variance"),
         side=c["side"],
     )
 

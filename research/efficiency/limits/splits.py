@@ -30,8 +30,10 @@ def main():
                 pool = pools[f"{name}/broken"]
                 n1, _ = simulate(pool, plan, d, trials=100, seed=1)
                 n2, _ = simulate(pool, plan, d, trials=100, seed=1, alpha=0.99 * a)
-                print(f"{name:16} {decl:6} {dn:12} {np.mean(n1):8.1f} {np.mean(n2):10.1f}",
-                      flush=True)
+                print(
+                    f"{name:16} {decl:6} {dn:12} {np.mean(n1):8.1f} {np.mean(n2):10.1f}",
+                    flush=True,
+                )
 
 
 if __name__ == "__main__":

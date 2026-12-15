@@ -184,8 +184,9 @@ def kl_inf_bounds(y: np.ndarray, y_min: float, w=None) -> float:
     def neg(lam):
         return -float(np.dot(w, np.log1p(np.maximum(lam * y, -1.0 + 1e-300))))
 
-    r = optimize.minimize_scalar(neg, bounds=(0.0, cap), method="bounded",
-                                 options={"xatol": cap * 1e-10})
+    r = optimize.minimize_scalar(
+        neg, bounds=(0.0, cap), method="bounded", options={"xatol": cap * 1e-10}
+    )
     return max(0.0, -r.fun, -neg(cap))
 
 
@@ -228,8 +229,12 @@ def _kl_inf_fixed_mean(y, mu, var, lo, hi, w):
         for logc in np.log(np.array([1e-4, 1e-2, 0.1, 0.5, 0.9, 0.99]) / var):
             if neg((l1, logc)) >= 1e6:
                 continue
-            r = optimize.minimize(neg, (l1, logc), method="Nelder-Mead",
-                                  options={"xatol": 1e-10, "fatol": 1e-12, "maxiter": 4000})
+            r = optimize.minimize(
+                neg,
+                (l1, logc),
+                method="Nelder-Mead",
+                options={"xatol": 1e-10, "fatol": 1e-12, "maxiter": 4000},
+            )
             best = max(best, -r.fun)
     return best
 
@@ -312,9 +317,11 @@ def grapa_path(y, cap, prior_y, c=1.0):
     hi_lam = c * cap
     for i in range(n):
         arr = np.asarray(past)
+
         # derivative of the concave objective; positive at hi -> take hi
         def deriv(lam):
             return float(np.sum(arr / (1.0 + lam * arr)))
+
         if deriv(0.0) <= 0:
             lam = 0.0
         elif deriv(hi_lam * (1 - 1e-12)) >= 0:
@@ -394,8 +401,7 @@ class _DesignProcess:
             # Optimistic prior (one pseudo-observation at the design gap, no
             # spread): the first bet is the largest allowed, as an expensive,
             # well-behaved statistic wants; the data take over from there.
-            fams.append((d.w_plugin,
-                         plugin_betting_path(y, cap, self.y_max, self.gap, 0.0)))
+            fams.append((d.w_plugin, plugin_betting_path(y, cap, self.y_max, self.gap, 0.0)))
         if bounded and d.w_grapa > 0:
             cap = 1.0 / -self.y_min
             fams.append((d.w_grapa, grapa_path(y, cap, self.gap, d.grapa_c)))

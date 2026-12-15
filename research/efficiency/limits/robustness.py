@@ -34,28 +34,54 @@ BASE = dict(failure_prob=1e-8, miss_prob=1e-3, side="two-sided")
 # (name, claim, healthy draw, shift direction for the failing version: the
 # failing draw is the healthy one moved by -2.5 tol * dir, clipped to bounds)
 SCEN = [
-    ("Uniform(0,1)", dict(expected=0.5, atol=0.05, bounds=(0, 1)),
-     lambda r, n: r.random(n)),
-    ("Bernoulli(0.5)", dict(expected=0.5, atol=0.05, bounds=(0, 1)),
-     lambda r, n: (r.random(n) < 0.5).astype(float)),
-    ("low-noise sd 0.02", dict(expected=0.5, atol=0.05, bounds=(0, 1)),
-     clipped_normal(0.5, 0.02, 0, 1)),
-    ("Bernoulli(0.96)>=0.9", dict(expected=0.9, atol=0.03, bounds=(0, 1), side="greater"),
-     lambda r, n: (r.random(n) < 0.96).astype(float)),
-    ("train acc .948+-.016", dict(expected=0.9, atol=0.03, bounds=(0, 1), side="greater"),
-     clipped_normal(0.948, 0.016, 0, 1)),
-    ("  + var .05^2", dict(expected=0.9, atol=0.03, bounds=(0, 1), side="greater",
-                            variance=0.05**2), clipped_normal(0.948, 0.016, 0, 1)),
+    ("Uniform(0,1)", dict(expected=0.5, atol=0.05, bounds=(0, 1)), lambda r, n: r.random(n)),
+    (
+        "Bernoulli(0.5)",
+        dict(expected=0.5, atol=0.05, bounds=(0, 1)),
+        lambda r, n: (r.random(n) < 0.5).astype(float),
+    ),
+    (
+        "low-noise sd 0.02",
+        dict(expected=0.5, atol=0.05, bounds=(0, 1)),
+        clipped_normal(0.5, 0.02, 0, 1),
+    ),
+    (
+        "Bernoulli(0.96)>=0.9",
+        dict(expected=0.9, atol=0.03, bounds=(0, 1), side="greater"),
+        lambda r, n: (r.random(n) < 0.96).astype(float),
+    ),
+    (
+        "train acc .948+-.016",
+        dict(expected=0.9, atol=0.03, bounds=(0, 1), side="greater"),
+        clipped_normal(0.948, 0.016, 0, 1),
+    ),
+    (
+        "  + var .05^2",
+        dict(expected=0.9, atol=0.03, bounds=(0, 1), side="greater", variance=0.05**2),
+        clipped_normal(0.948, 0.016, 0, 1),
+    ),
     ("  2% crash to 0", dict(expected=0.9, atol=0.03, bounds=(0, 1), side="greater"), crashes),
     ("OLS bounds", dict(expected=2.0, atol=0.1, bounds=OLS), clipped_normal(2.0, 0.1692, *OLS)),
-    ("OLS bounds+var", dict(expected=2.0, atol=0.1, bounds=OLS, variance=0.0287),
-     clipped_normal(2.0, 0.1692, *OLS)),
-    ("N(0,1) var 1", dict(expected=0.0, atol=0.1, variance=1.0),
-     lambda r, n: r.standard_normal(n)),
-    ("t3 var 1", dict(expected=0.0, atol=0.1, variance=1.0),
-     lambda r, n: r.standard_t(3, n) / math.sqrt(3)),
-    ("N(0,1) subG 1", dict(expected=0.0, atol=0.1, sub_gaussian_param=1.0),
-     lambda r, n: r.standard_normal(n)),
+    (
+        "OLS bounds+var",
+        dict(expected=2.0, atol=0.1, bounds=OLS, variance=0.0287),
+        clipped_normal(2.0, 0.1692, *OLS),
+    ),
+    (
+        "N(0,1) var 1",
+        dict(expected=0.0, atol=0.1, variance=1.0),
+        lambda r, n: r.standard_normal(n),
+    ),
+    (
+        "t3 var 1",
+        dict(expected=0.0, atol=0.1, variance=1.0),
+        lambda r, n: r.standard_t(3, n) / math.sqrt(3),
+    ),
+    (
+        "N(0,1) subG 1",
+        dict(expected=0.0, atol=0.1, sub_gaussian_param=1.0),
+        lambda r, n: r.standard_normal(n),
+    ),
 ]
 
 DESIGNS = {
@@ -64,8 +90,15 @@ DESIGNS = {
     "grapa": Design("grapa", w_bet=0.0, w_grapa=1.0),
     "grapa-mix": Design("grapa-mix", w_bet=0.1, w_grapa=0.9),
     "framework+cantelli": Design("framework+cantelli", w_cantelli=1.0, cantelli_mult=(1.0,)),
-    "expensive": Design("expensive", w_bet=0.01, w_grapa=0.09, w_catoni=0.1,
-                        w_cantelli=0.8, cantelli_mult=(1.0,), w_subg=0.8),
+    "expensive": Design(
+        "expensive",
+        w_bet=0.01,
+        w_grapa=0.09,
+        w_catoni=0.1,
+        w_cantelli=0.8,
+        cantelli_mult=(1.0,),
+        w_subg=0.8,
+    ),
 }
 
 

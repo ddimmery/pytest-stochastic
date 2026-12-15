@@ -107,7 +107,7 @@ def main():
                   flush=True)
             plan = plan_for(claim)
             f = M[:, -1]
-            out = [run_test(lambda r: float(f[r.integers(len(f))]), plan, seed=t)
+            out = [run_test(lambda rng: float(f[rng.integers(len(f))]), plan, seed=t)
                    for t in range(args.trials)]
             print(f"{'':16} {'':9} {'baseline (bounds)':28} "
                   f"{np.mean([x.passed for x in out]):8.3f} "

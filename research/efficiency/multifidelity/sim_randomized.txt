@@ -1,0 +1,17 @@
+problem          variant  design         decl     sd(Z) replicates      cost  pass  viol
+moons_mlp        healthy  rg             bounds   1.146    44418.1    880640  1.00  0.00
+moons_mlp        healthy  rg             var      1.146     6094.5    122859  1.00  0.00
+moons_mlp        healthy  rand2 pi=0.25  bounds   0.044       94.0     10184  1.00  0.00
+moons_mlp        healthy  rand2 pi=0.25  var      0.044       11.5      1567  1.00  0.00
+moons_mlp        healthy  ppi pi=0.25    bounds   0.026       93.4      9453  1.00  0.00
+moons_mlp        healthy  ppi pi=0.25    var      0.026        6.5       908  1.00  0.00
+moons_mlp        healthy  ppi pi=0.5     bounds   0.019       68.4     13383  1.00  0.00
+moons_mlp        healthy  ppi pi=0.5     var      0.019        5.1      1487  1.00  0.00
+moons_mlp        broken   rg             bounds   1.146   306391.8   6059660  0.00  0.00
+moons_mlp        broken   rg             var      1.146     7476.0    151282  0.00  0.00
+moons_mlp        broken   rand2 pi=0.25  bounds   0.044        nan       574  0.00  1.00
+moons_mlp        broken   rand2 pi=0.25  var      0.044       19.0       574  0.00  0.97
+moons_mlp        broken   ppi pi=0.25    bounds   0.026        nan       574  0.00  1.00
+moons_mlp        broken   ppi pi=0.25    var      0.026       13.8       560  0.00  0.87
+moons_mlp        broken   ppi pi=0.5     bounds   0.019        nan       542  0.00  1.00
+moons_mlp        broken   ppi pi=0.5     var      0.019        nan       542  0.00  1.00

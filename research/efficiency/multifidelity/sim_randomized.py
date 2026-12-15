@@ -130,17 +130,23 @@ def run(name, variant, kind, decl, trials, pi=0.25):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--trials", type=int, default=40)
+    ap.add_argument("--problem", default=None)
+    ap.add_argument("--header", action="store_true")
     args = ap.parse_args()
-    print(f"{'problem':16} {'variant':8} {'design':14} {'decl':6} {'sd(Z)':>7} {'replicates':>10} "
+    if args.header:
+        print(f"{'problem':16} {'variant':8} {'design':14} {'decl':6} {'sd(Z)':>7} {'replicates':>10} "
           f"{'cost':>9} {'pass':>5} {'viol':>5}")
-    for name in PROBLEMS:
+    for name in [args.problem] if args.problem else PROBLEMS:
         for variant in ("healthy", "broken"):
             for kind, pi in (("rg", None), ("rand2", 0.25), ("ppi", 0.25), ("ppi", 0.5)):
                 for decl in ("bounds", "var"):
+                    if kind == "rg" and decl == "bounds" and name != "moons_mlp":
+                        continue  # Z's range is ~1/P(N=L) times the metric's: hopeless
                     out, sdz = run(name, variant, kind, decl, args.trials, pi or 0.25)
                     lab = kind if pi is None else f"{kind} pi={pi}"
+                    ns = [o[0] for o in out if o[2] != "violation"]
                     print(f"{name:16} {variant:8} {lab:14} {decl:6} {sdz:7.3f} "
-                          f"{np.nanmean([o[0] for o in out]):10.1f} "
+                          f"{(np.mean(ns) if ns else np.nan):10.1f} "
                           f"{np.mean([o[1] for o in out]):9.0f} "
                           f"{np.mean([o[2] == 'pass' for o in out]):5.2f} "
                           f"{np.mean([o[2] == 'violation' for o in out]):5.2f}", flush=True)

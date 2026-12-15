@@ -66,12 +66,17 @@ def const_run(plan, x):
 
 def main():
     pools = load_pools()
-    print(f"{'problem':16} {'decl':6} {'variant':8} {'x':>8} {'pt':>9} {'info':>7} "
-          f"{'fw@x':>5} {'fw':>6}")
+    print(
+        f"{'problem':16} {'decl':6} {'variant':8} {'x':>8} {'pt':>9} {'info':>7} "
+        f"{'fw@x':>5} {'fw':>6}"
+    )
     for name, prob in PROBLEMS.items():
         sd = float(pools[f"{name}/sd40"])
-        for decl, extra in (("bounds", {}), ("var", {"variance": (2 * sd) ** 2}),
-                            ("subG", {"sub_gaussian_param": 2 * sd})):
+        for decl, extra in (
+            ("bounds", {}),
+            ("var", {"variance": (2 * sd) ** 2}),
+            ("subG", {"sub_gaussian_param": 2 * sd}),
+        ):
             plan = make_plan(prob.claim, **extra)
             for variant, verdict in (("healthy", "pass"), ("broken", "fail")):
                 pool = pools[f"{name}/{variant}"]
@@ -79,12 +84,16 @@ def main():
                 eff = point_floors(plan.config, plan.properties, x, effective=True)
                 cla = point_floors(plan.config, plan.properties, x, effective=False)
                 k = 0 if verdict == "pass" else 1
-                pt = f"{math.ceil(eff[k])}" + ("" if math.ceil(cla[k]) == math.ceil(eff[k])
-                                               else f" ({math.ceil(cla[k])})")
+                pt = f"{math.ceil(eff[k])}" + (
+                    "" if math.ceil(cla[k]) == math.ceil(eff[k]) else f" ({math.ceil(cla[k])})"
+                )
                 info = info_floor(pool, plan, verdict) if decl != "subG" else float("nan")
                 ns, _ = simulate(pool, plan, FRAMEWORK, trials=100, seed=1)
-                print(f"{name:16} {decl:6} {variant:8} {x:8.4f} {pt:>9} {info:7.1f} "
-                      f"{const_run(plan, x):>5} {ns.mean():6.1f}", flush=True)
+                print(
+                    f"{name:16} {decl:6} {variant:8} {x:8.4f} {pt:>9} {info:7.1f} "
+                    f"{const_run(plan, x):>5} {ns.mean():6.1f}",
+                    flush=True,
+                )
 
 
 if __name__ == "__main__":
