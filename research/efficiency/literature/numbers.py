@@ -46,12 +46,16 @@ for gain in (10, 100):
 print("\nBounds-only floor on FULL replicates for a pass (every replicate scores x,")
 print("BAD boundary m): ln(1/beta)/ln(x/m)")
 for beta in (1e-3, 1e-2, 0.05, 0.1):
-    print(f"  beta={beta:<6} moons x=0.95, m=0.84: {math.log(1 / beta) / math.log(0.95 / 0.84):6.1f}")
+    print(
+        f"  beta={beta:<6} moons x=0.95, m=0.84: {math.log(1 / beta) / math.log(0.95 / 0.84):6.1f}"
+    )
 
 print("\nQuantile reformulation: claim P(Y >= t) high; BAD = P(Y >= t) <= q_bad.")
 print("Floor when every replicate clears t: ln(1/beta)/ln(1/q_bad)")
 for q_bad in (0.5, 0.8, 0.9):
-    row = "  ".join(f"beta={b}: {math.log(1 / b) / math.log(1 / q_bad):5.1f}" for b in (1e-2, 1e-3))
+    row = "  ".join(
+        f"beta={b}: {math.log(1 / b) / math.log(1 / q_bad):5.1f}" for b in (1e-2, 1e-3)
+    )
     print(f"  q_bad={q_bad}: {row}")
 
 print("\nKnown-variance (sub-Gaussian) idealised count 2 sigma^2 ln(1/beta) / gap^2,")
@@ -65,4 +69,9 @@ for n in (6, 10, 20, 40):
 
 print("\nParallel wall time: K workers, stopping at tau runs (processed in seed order)")
 for tau in (6, 44):
-    print("  tau=%d: " % tau + "  ".join(f"K={k}: {math.ceil(tau / k)} rounds, <= {k - 1} wasted" for k in (1, 4, 16, 64)))
+    print(
+        "  tau=%d: " % tau
+        + "  ".join(
+            f"K={k}: {math.ceil(tau / k)} rounds, <= {k - 1} wasted" for k in (1, 4, 16, 64)
+        )
+    )

@@ -7,13 +7,13 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-import numpy as np  # noqa: E402
-from bank import load  # noqa: E402
-from problems import PROBLEMS  # noqa: E402
+import numpy as np
+from bank import load
+from problems import PROBLEMS
 
-from pytest_stochastic.runtime import run_test  # noqa: E402
-from pytest_stochastic.selection import build_plan  # noqa: E402
-from pytest_stochastic.validation import validate_and_build_config  # noqa: E402
+from pytest_stochastic.runtime import run_test
+from pytest_stochastic.selection import build_plan
+from pytest_stochastic.validation import validate_and_build_config
 
 BANK = load()
 
@@ -42,8 +42,12 @@ def plan_for(claim, **extra):
     c = dict(claim)
     c.update(extra)
     config = validate_and_build_config(
-        expected=c["expected"], atol=c["atol"], failure_prob=c["failure_prob"],
-        miss_prob=c["miss_prob"], bounds=c.get("bounds"), variance=c.get("variance"),
+        expected=c["expected"],
+        atol=c["atol"],
+        failure_prob=c["failure_prob"],
+        miss_prob=c["miss_prob"],
+        bounds=c.get("bounds"),
+        variance=c.get("variance"),
         side=c["side"],
     )
     return build_plan(config, dict(config.declared_properties))

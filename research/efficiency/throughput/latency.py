@@ -42,19 +42,25 @@ def broken(rng):
 
 def main():
     plan = plan_for(PROBLEMS["moons_mlp"].claim)
-    print(f"replicate latency T = {T}s; columns: wall s, speed-up, rounds-equivalent "
-          "(wall / T), replicates computed / N")
+    print(
+        f"replicate latency T = {T}s; columns: wall s, speed-up, rounds-equivalent "
+        "(wall / T), replicates computed / N"
+    )
     for label, f in (("healthy", replicate), ("broken", broken)):
         ref = run_single(SerialSource(f, 7), plan)
-        print(f"  {label}: N = {ref.n}, verdict = {'pass' if ref.passed else 'fail'}, "
-              f"serial {ref.seconds:.2f}s")
+        print(
+            f"  {label}: N = {ref.n}, verdict = {'pass' if ref.passed else 'fail'}, "
+            f"serial {ref.seconds:.2f}s"
+        )
         for W in (8, 64):
             with ThreadPoolExecutor(max_workers=W - 1) as ex:
                 list(ex.map(time.sleep, [0.01] * (W - 1)))  # start the threads
                 res = run_single(PoolSource(f, 7, W, executor=ex), plan)
             assert (res.passed, res.n) == (ref.passed, ref.n)
-            print(f"    W={W:3d}: {res.seconds:.3f}s  x{ref.seconds / res.seconds:5.1f}  "
-                  f"{res.seconds / T:5.1f}  {res.computed / res.n:.2f}")
+            print(
+                f"    W={W:3d}: {res.seconds:.3f}s  x{ref.seconds / res.seconds:5.1f}  "
+                f"{res.seconds / T:5.1f}  {res.computed / res.n:.2f}"
+            )
 
 
 if __name__ == "__main__":

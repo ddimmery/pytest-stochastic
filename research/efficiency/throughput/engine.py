@@ -145,7 +145,9 @@ class PoolSource:
     replicate finishing first just waits in its future.
     """
 
-    def __init__(self, f: Callable, seed: int, workers: int, executor: ProcessPoolExecutor | None = None):
+    def __init__(
+        self, f: Callable, seed: int, workers: int, executor: ProcessPoolExecutor | None = None
+    ):
         self.f, self.seed, self.W = f, seed, workers
         self.own = executor is None
         self.ex = executor or ProcessPoolExecutor(max_workers=max(1, workers - 1))

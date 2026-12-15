@@ -45,8 +45,10 @@ def main():
     data = json.loads((HERE / "results" / "streams.json").read_text())
     ex = ProcessPoolExecutor(max_workers=1)
     ex.submit(int, 0).result()  # warm the persistent pool
-    print(f"{'problem':16} {'variant':8} {'N':>5} " + " ".join(
-        f"{c:>10}" for c in ("serial", "K=8", "K=64", "planned", "pool", "pool+start")))
+    print(
+        f"{'problem':16} {'variant':8} {'N':>5} "
+        + " ".join(f"{c:>10}" for c in ("serial", "K=8", "K=64", "planned", "pool", "pool+start"))
+    )
     print(f"{'':16} {'':8} {'':>5} " + " ".join(f"{'s (x)':>10}" for _ in range(6)))
     for name, prob in PROBLEMS.items():
         plan = declarations(name)["bounds"]
@@ -74,8 +76,11 @@ def main():
                 ns.append(c.n)
             assert len(outcomes) == len(SEEDS), f"sources disagree: {sorted(outcomes)}"
             base = np.mean(secs["serial"])
-            print(f"{name:16} {variant:8} {np.mean(ns):5.1f} " + " ".join(
-                f"{np.mean(v):5.2f}({base / np.mean(v):3.1f})" for v in secs.values()), flush=True)
+            print(
+                f"{name:16} {variant:8} {np.mean(ns):5.1f} "
+                + " ".join(f"{np.mean(v):5.2f}({base / np.mean(v):3.1f})" for v in secs.values()),
+                flush=True,
+            )
     ex.shutdown()
     print("\nAll sources gave identical (verdict, n) for every seed.")
 

@@ -89,8 +89,10 @@ def main():
     crossing = []
     rng = np.random.default_rng(3)
     print(f"budgets failure_prob = miss_prob = 0.1; {args.trials} trials per row\n")
-    print(f"{'problem':16} {'null':9} {'design':28} {'P(pass)':>8} {'P(fail)':>8} "
-          f"{'P(viol)':>8} {'undec':>6} {'full runs':>9} {'cost':>8}")
+    print(
+        f"{'problem':16} {'null':9} {'design':28} {'P(pass)':>8} {'P(fail)':>8} "
+        f"{'P(viol)':>8} {'undec':>6} {'full runs':>9} {'cost':>8}"
+    )
     for name, (k, rng_, _) in CASES.items():
         C = costs(name)
         p = PROBLEMS[name]
@@ -106,16 +108,22 @@ def main():
                 row = M[r.integers(len(M))]
                 return float(row[k]) if lv == 0 else float(row[-1] - row[k])
 
-            res = [run_multilevel(test, draw, [C[k], C[-1]], np.random.default_rng(t),
-                                  max_cost=300 * C[-1]) for t in range(args.trials)]
+            res = [
+                run_multilevel(
+                    test, draw, [C[k], C[-1]], np.random.default_rng(t), max_cost=300 * C[-1]
+                )
+                for t in range(args.trials)
+            ]
             o = [r[0] for r in res]
             lab = f"l{p.checkpoints[k]} corr in {rng_}" + ("" if holds else " (false)")
-            print(f"{name:16} {kind:9} {lab:28} {np.mean([x == 'pass' for x in o]):8.3f} "
-                  f"{np.mean([x == 'fail' for x in o]):8.3f} "
-                  f"{np.mean([x == 'violation' for x in o]):8.3f} "
-                  f"{np.mean([x == 'undecided' for x in o]):6.3f} "
-                  f"{np.mean([r[2][1] for r in res]):9.1f} {np.mean([r[1] for r in res]):8.0f}",
-                  flush=True)
+            print(
+                f"{name:16} {kind:9} {lab:28} {np.mean([x == 'pass' for x in o]):8.3f} "
+                f"{np.mean([x == 'fail' for x in o]):8.3f} "
+                f"{np.mean([x == 'violation' for x in o]):8.3f} "
+                f"{np.mean([x == 'undecided' for x in o]):6.3f} "
+                f"{np.mean([r[2][1] for r in res]):9.1f} {np.mean([r[1] for r in res]):8.0f}",
+                flush=True,
+            )
             # evidence crossing, no stopping
             hits = 0
             for t in range(args.trials):
@@ -132,15 +140,21 @@ def main():
             crossing.append((name, kind, lab, hits / args.trials, int(np.sum(test.counts))))
             plan = plan_for(claim)
             f = M[:, -1]
-            out = [run_test(lambda rng: float(f[rng.integers(len(f))]), plan, seed=t)
-                   for t in range(args.trials)]
-            print(f"{'':16} {'':9} {'baseline (bounds)':28} "
-                  f"{np.mean([x.passed for x in out]):8.3f} "
-                  f"{np.mean([not x.passed for x in out]):8.3f} {'':>8} {'':>6} "
-                  f"{np.mean([x.n for x in out]):9.1f} {np.mean([x.n for x in out]) * C[-1]:8.0f}",
-                  flush=True)
-    print(f"\nevidence crossing within {args.horizon} replicates (never stopping); "
-          "Ville bound 0.1 when the declarations hold")
+            out = [
+                run_test(lambda rng: float(f[rng.integers(len(f))]), plan, seed=t)
+                for t in range(args.trials)
+            ]
+            print(
+                f"{'':16} {'':9} {'baseline (bounds)':28} "
+                f"{np.mean([x.passed for x in out]):8.3f} "
+                f"{np.mean([not x.passed for x in out]):8.3f} {'':>8} {'':>6} "
+                f"{np.mean([x.n for x in out]):9.1f} {np.mean([x.n for x in out]) * C[-1]:8.0f}",
+                flush=True,
+            )
+    print(
+        f"\nevidence crossing within {args.horizon} replicates (never stopping); "
+        "Ville bound 0.1 when the declarations hold"
+    )
     for name, kind, lab, rate, _ in crossing:
         print(f"{name:16} {kind:9} {lab:34} {rate:6.3f}")
 

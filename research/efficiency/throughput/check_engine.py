@@ -24,8 +24,16 @@ import numpy as np  # noqa: E402
 from baseline import plan_for  # noqa: E402
 from engine import BatchSource, PoolSource, SerialSource, fixed, planned, run_single  # noqa: E402
 
-PLAN = plan_for(dict(expected=0.5, atol=0.1, bounds=(0.0, 1.0), side="two-sided",
-                     failure_prob=1e-6, miss_prob=1e-2))
+PLAN = plan_for(
+    dict(
+        expected=0.5,
+        atol=0.1,
+        bounds=(0.0, 1.0),
+        side="two-sided",
+        failure_prob=1e-6,
+        miss_prob=1e-2,
+    )
+)
 
 
 def one(rng):
@@ -74,8 +82,12 @@ def main():
     tex = ThreadPoolExecutor(max_workers=7)
     ns = []
     for seed in range(40):
-        out = {k: (r.passed, r.n) for k, r in
-               ((k, run_single(s, PLAN)) for k, s in sources(one, many, seed, pex, tex).items())}
+        out = {
+            k: (r.passed, r.n)
+            for k, r in (
+                (k, run_single(s, PLAN)) for k, s in sources(one, many, seed, pex, tex).items()
+            )
+        }
         assert len(set(out.values())) == 1, (seed, out)
         ns.append(out["serial"][1])
     print(f"reproducibility: 40 seeds x 8 sources identical; N in [{min(ns)}, {max(ns)}]")
@@ -84,14 +96,18 @@ def main():
     N = run_single(SerialSource(one, seed), PLAN).n
     for kind in ("raise", "bounds"):
         for at, expect_error in ((N, False), (N + 5, False), (N - 1, True), (0, True)):
-            for name, src in sources(Raiser(at, kind), Raiser(at, kind).batch, seed, pex, tex).items():
+            for name, src in sources(
+                Raiser(at, kind), Raiser(at, kind).batch, seed, pex, tex
+            ).items():
                 res = run_single(src, PLAN)
                 got_error = res.error is not None
                 assert got_error == expect_error, (kind, at, name, res)
                 if not got_error:
                     assert res.n == N
-    print(f"deferral: errors / bound violations at index >= N={N} ignored, before N raised "
-          "(8 sources, exceptions and out-of-bounds values)")
+    print(
+        f"deferral: errors / bound violations at index >= N={N} ignored, before N raised "
+        "(8 sources, exceptions and out-of-bounds values)"
+    )
     pex.shutdown()
     tex.shutdown()
 

@@ -98,10 +98,12 @@ def part1(trials):
                 d, c = crossing_test(config, 0.1, 0.1, spec, x[idx], z[idx, None], which)
                 wrong += d == which
                 crossed += c
-            print(f"  {label:16} mean on {'BAD' if which == 'pass' else 'OK '} boundary:"
-                  f" P(wrong verdict) = {wrong / trials:.3f}, P(e-process crossed) ="
-                  f" {crossed / trials:.3f}  (budget 0.1, corr {np.corrcoef(x, z)[0, 1]:.2f})",
-                  flush=True)
+            print(
+                f"  {label:16} mean on {'BAD' if which == 'pass' else 'OK '} boundary:"
+                f" P(wrong verdict) = {wrong / trials:.3f}, P(e-process crossed) ="
+                f" {crossed / trials:.3f}  (budget 0.1, corr {np.corrcoef(x, z)[0, 1]:.2f})",
+                flush=True,
+            )
 
 
 def part2(trials):
@@ -130,9 +132,11 @@ def part2(trials):
                     break
             if np.max(e_v.update(d)) >= thr:
                 wrong["variance"] += 1
-        print(f"  sd(D) = {noise_sd}: P(L > mu_ref) = {above / trials:.3f};"
-              + "; ".join(f" {k}: P(false pass) = {v / trials:.3f}" for k, v in wrong.items())
-              + f" (budget beta + delta_ref = {beta + delta_ref})")
+        print(
+            f"  sd(D) = {noise_sd}: P(L > mu_ref) = {above / trials:.3f};"
+            + "; ".join(f" {k}: P(false pass) = {v / trials:.3f}" for k, v in wrong.items())
+            + f" (budget beta + delta_ref = {beta + delta_ref})"
+        )
 
 
 def part3(trials):
@@ -146,12 +150,20 @@ def part3(trials):
     for variant in ("healthy", "broken"):
         y = pool[f"{variant}/final"] - c * (pool[f"{variant}/bad_cv_right_frac"] - 0.5)
         res = [run_framework(y[trial_order(len(y), t, 4000)], plan) for t in range(trials // 10)]
-        print(f"  {variant}: E Y = {y.mean():.3f} (E X = {pool[f'{variant}/final'].mean():.3f});"
-              f" pass rate {np.mean([r[0] for r in res]):.2f}")
+        print(
+            f"  {variant}: E Y = {y.mean():.3f} (E X = {pool[f'{variant}/final'].mean():.3f});"
+            f" pass rate {np.mean([r[0] for r in res]):.2f}"
+        )
 
     print("\n## 3b. residual variance declared from healthy profiling, violated by BAD code")
-    claim = dict(expected=0.0, atol=0.01, side="two-sided", bounds=(-1.0, 1.0),
-                 failure_prob=0.1, miss_prob=0.1)
+    claim = dict(
+        expected=0.0,
+        atol=0.01,
+        side="two-sided",
+        bounds=(-1.0, 1.0),
+        failure_prob=0.1,
+        miss_prob=0.1,
+    )
     declared_sd = 0.0025
     plan = plan_for(claim, variance=(2 * declared_sd) ** 2)
     passes = 0
@@ -159,8 +171,10 @@ def part3(trials):
         rng = np.random.default_rng([t, 3])
         d = np.clip(rng.normal(-0.02, 10 * 2 * declared_sd, size=5000), -1, 1)
         passes += run_framework(d, plan)[0]
-    print(f"  P(false pass) = {passes / trials:.3f} (budget 0.1): the guarantee needs the"
-          f" declaration to hold for the bad code too")
+    print(
+        f"  P(false pass) = {passes / trials:.3f} (budget 0.1): the guarantee needs the"
+        f" declaration to hold for the bad code too"
+    )
 
 
 def main():

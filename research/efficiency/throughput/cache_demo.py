@@ -51,8 +51,10 @@ def ci_run(label, cache, plan, fp_parts):
     seed = int(fp[:8], 16)  # root seed derived from the fingerprint
     src = CachedSource(BatchSource(test_fn, seed, fixed(8)), cache, fp, seed)
     res = run_single(src, plan)
-    print(f"  {label:58} {'PASS' if res.passed else 'FAIL'} n={res.n:3d} "
-          f"computed={res.computed:3d} cached={src.hits:3d} {res.seconds:6.3f}s")
+    print(
+        f"  {label:58} {'PASS' if res.passed else 'FAIL'} n={res.n:3d} "
+        f"computed={res.computed:3d} cached={src.hits:3d} {res.seconds:6.3f}s"
+    )
 
 
 def main():
@@ -68,8 +70,12 @@ def main():
     ci_run("3. stricter claim, miss_prob=1e-3", cache, strict, (src_test, env))
     CONFIG["lr_variant"] = "broken"  # the bug: lives outside the fingerprinted source
     ci_run("4. bug in a helper, key misses it [test source + env]", cache, plan, (src_test, env))
-    ci_run("5. bug, helper covered [test source + helper + env]", cache, plan,
-           (src_test, repr(CONFIG), env))
+    ci_run(
+        "5. bug, helper covered [test source + helper + env]",
+        cache,
+        plan,
+        (src_test, repr(CONFIG), env),
+    )
 
 
 if __name__ == "__main__":

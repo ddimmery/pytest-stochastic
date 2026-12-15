@@ -61,16 +61,20 @@ def main():
     ap.add_argument("--outer", type=int, default=40)
     ap.add_argument("--inner", type=int, default=5)
     args = ap.parse_args()
-    print(f"{'problem':16} {'variant':8} {'input group':18} {'S (first order)':>16} "
-          f"{'max VR factor':>13}")
+    print(
+        f"{'problem':16} {'variant':8} {'input group':18} {'S (first order)':>16} "
+        f"{'max VR factor':>13}"
+    )
     for name, groups in GROUPS.items():
         prob = VR[name]
         for variant in ("healthy", "broken"):
             for gi, (gname, keys) in enumerate(groups.items()):
                 s, se, sd = first_order(prob, keys, args.outer, args.inner, variant, seed=gi)
                 vr = 1 / max(1e-9, 1 - s)
-                print(f"{name:16} {variant:8} {gname:18} {s:9.2f} +- {se:4.2f} {vr:13.2f}",
-                      flush=True)
+                print(
+                    f"{name:16} {variant:8} {gname:18} {s:9.2f} +- {se:4.2f} {vr:13.2f}",
+                    flush=True,
+                )
 
 
 if __name__ == "__main__":

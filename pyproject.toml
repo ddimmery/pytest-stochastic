@@ -71,10 +71,14 @@ select = ["E", "F", "W", "I", "UP", "B", "SIM", "RUF"]
 
 [tool.ruff.lint.per-file-ignores]
 # Research prototypes: exploratory code, held to a looser standard.
-"research/**" = ["E501", "RUF012", "B", "SIM"]
+"research/**" = ["E501", "RUF", "B", "SIM", "F841", "UP031"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 filterwarnings = [
     "ignore::pytest.PytestCollectionWarning",
 ]
+
+[tool.ty.src]
+# Research prototypes are not type-checked.
+exclude = ["research"]

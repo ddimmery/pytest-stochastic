@@ -104,8 +104,10 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--trials", type=int, default=20)
     args = ap.parse_args()
-    print(f"{'problem':16} {'variant':8} {'method':13} {'verdict':>8} {'runs':>7} {'work/run':>8}"
-          f" {'work':>9}")
+    print(
+        f"{'problem':16} {'variant':8} {'method':13} {'verdict':>8} {'runs':>7} {'work/run':>8}"
+        f" {'work':>9}"
+    )
     for name in ("moons_mlp", "linreg_sgd", "metropolis_mean"):
         pool = load_pool(name)
         claim = VR[name].claim
@@ -132,8 +134,10 @@ def main():
         if name == "metropolis_mean":
             sd_rb = pool["healthy/alt_rb"][:PILOT].std(ddof=1)
             plan_vrb = plan_for(claim, variance=(2 * sd_rb) ** 2)
-        print(f"# {name}: pilot sd_X={sd_x:.4g} sd_Y={sd_y:.4g} (all CVs, fixed c), "
-              f"Y bounds=({y_bounds[0]:.3f}, {y_bounds[1]:.3f}); CV cost {extra_cost:.1f} steps/run")
+        print(
+            f"# {name}: pilot sd_X={sd_x:.4g} sd_Y={sd_y:.4g} (all CVs, fixed c), "
+            f"Y bounds=({y_bounds[0]:.3f}, {y_bounds[1]:.3f}); CV cost {extra_cost:.1f} steps/run"
+        )
         for variant in ("healthy", "broken"):
             x = pool[f"{variant}/final"]
             n_pool = len(x)
@@ -144,14 +148,18 @@ def main():
             methods = {
                 "framework": lambda idx: run_framework(x[idx], plan, seed=0),
                 "engine plain": lambda idx: run_stream(
-                    CVSequentialTest(config, alpha, beta, None), x[idx]),
+                    CVSequentialTest(config, alpha, beta, None), x[idx]
+                ),
                 "cv given": lambda idx: run_stream(
-                    CVSequentialTest(config, alpha, beta, spec_g, "both"), x[idx], zg[idx]),
+                    CVSequentialTest(config, alpha, beta, spec_g, "both"), x[idx], zg[idx]
+                ),
                 "cv all": lambda idx: run_stream(
-                    CVSequentialTest(config, alpha, beta, spec_a, "both"), x[idx], za[idx]),
+                    CVSequentialTest(config, alpha, beta, spec_a, "both"), x[idx], za[idx]
+                ),
                 "var X": lambda idx: run_framework(x[idx], plan_vx, seed=0),
                 "var cv": lambda idx: run_framework(
-                    x[idx] - (za[idx] - zeta_all) @ c_fix, plan_vy, seed=0),
+                    x[idx] - (za[idx] - zeta_all) @ c_fix, plan_vy, seed=0
+                ),
             }
             if name == "metropolis_mean":
                 rb = pool[f"{variant}/alt_rb"]
@@ -167,8 +175,11 @@ def main():
                 per = COST[name] + (extra_cost if mname in ("cv all", "var cv") else 0.0)
                 rate = np.mean(verdicts) if variant == "healthy" else 1 - np.mean(verdicts)
                 label = "pass" if variant == "healthy" else "fail"
-                print(f"{name:16} {variant:8} {mname:13} {label} {100 * rate:3.0f}% "
-                      f"{np.mean(ns):7.1f} {per:8.0f} {per * np.mean(ns):9.0f}", flush=True)
+                print(
+                    f"{name:16} {variant:8} {mname:13} {label} {100 * rate:3.0f}% "
+                    f"{np.mean(ns):7.1f} {per:8.0f} {per * np.mean(ns):9.0f}",
+                    flush=True,
+                )
 
 
 if __name__ == "__main__":

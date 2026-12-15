@@ -43,13 +43,15 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--trials", type=int, default=20)
     args = ap.parse_args()
-    print(f"{'problem':18} {'variant':8} {'declaration':16} {'n_max':>7} {'pass%':>6} "
-          f"{'runs (mean)':>11} {'runs (max)':>10} {'cost/run':>8}")
+    print(
+        f"{'problem':18} {'variant':8} {'declaration':16} {'n_max':>7} {'pass%':>6} "
+        f"{'runs (mean)':>11} {'runs (max)':>10} {'cost/run':>8}"
+    )
     for name, prob in PROBLEMS.items():
         # run-to-run s.d. of the final statistic (healthy), for the variance declaration
         r = np.random.default_rng(0)
         sd = np.std([prob.sample(r) for _ in range(40)])
-        for decl, extra in (("bounds", {}), (f"var=(2sd)^2", {"variance": (2 * sd) ** 2})):
+        for decl, extra in (("bounds", {}), ("var=(2sd)^2", {"variance": (2 * sd) ** 2})):
             plan = plan_for(prob.claim, **extra)
             for variant in ("healthy", "broken"):
                 ns, passes = [], 0
@@ -58,8 +60,10 @@ def main():
                     ns.append(res.n)
                     passes += res.passed
                 cost = prob.run(np.random.default_rng(0)).cost
-                print(f"{name:18} {variant:8} {decl:16} {plan.n_max:7d} {100 * passes / args.trials:6.0f} "
-                      f"{np.mean(ns):11.1f} {np.max(ns):10d} {cost:8.0f}")
+                print(
+                    f"{name:18} {variant:8} {decl:16} {plan.n_max:7d} {100 * passes / args.trials:6.0f} "
+                    f"{np.mean(ns):11.1f} {np.max(ns):10d} {cost:8.0f}"
+                )
 
 
 if __name__ == "__main__":

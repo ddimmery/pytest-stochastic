@@ -115,7 +115,9 @@ def box_extremes(c, zlo, zhi, zeta):
     """min and max of c.(z - zeta) over the box zlo <= z <= zhi."""
     lo_terms = c * (zlo - zeta)
     hi_terms = c * (zhi - zeta)
-    return float(np.sum(np.minimum(lo_terms, hi_terms))), float(np.sum(np.maximum(lo_terms, hi_terms)))
+    return float(np.sum(np.minimum(lo_terms, hi_terms))), float(
+        np.sum(np.maximum(lo_terms, hi_terms))
+    )
 
 
 @dataclass
@@ -189,7 +191,12 @@ class CVSequentialTest:
         self.log_fail = math.log(1.0 / (alpha - delta))
         self.log_pass = math.log(1.0 / (beta - delta))
         mu0, tol = config.expected, config.tol
-        named = {"plain": (0.0,), "cv": (1.0,), "both": (0.0, 1.0), "shrink": (0.0, 0.25, 0.5, 1.0)}
+        named = {
+            "plain": (0.0,),
+            "cv": (1.0,),
+            "both": (0.0, 1.0),
+            "shrink": (0.0, 0.25, 0.5, 1.0),
+        }
         kinds = tuple(named[mixture]) if isinstance(mixture, str) else tuple(mixture)
         self.kinds = kinds
         self.pass_procs, self.fail_procs = [], []
@@ -240,9 +247,7 @@ class CVSequentialTest:
         est_kind = max(self.kinds)
         estimate = self.sum_y[est_kind] / self.n
         rule = bool(passes_tolerance_rule(estimate, self.config))
-        fail_log = (
-            np.logaddexp.reduce([self._mix(p) for p in self.fail_procs]) - self.fail_offset
-        )
+        fail_log = np.logaddexp.reduce([self._mix(p) for p in self.fail_procs]) - self.fail_offset
         if fail_log >= self.log_fail:
             self.ok_rejected = True
         for i, procs in enumerate(self.pass_procs):

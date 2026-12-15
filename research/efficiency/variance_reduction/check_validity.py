@@ -39,13 +39,20 @@ def random_joint(rng, a, b, k, K):
     xs[edge] = rng.choice([a, b], size=edge.sum())
     zs = rng.uniform(zlo, zhi, size=(K, k))
     zedge = rng.random((K, k)) < 0.3
-    zs[zedge] = np.where(rng.random(zedge.sum()) < 0.5, np.broadcast_to(zlo, (K, k))[zedge],
-                         np.broadcast_to(zhi, (K, k))[zedge])
+    zs[zedge] = np.where(
+        rng.random(zedge.sum()) < 0.5,
+        np.broadcast_to(zlo, (K, k))[zedge],
+        np.broadcast_to(zhi, (K, k))[zedge],
+    )
     # correlate X with Z for some laws (worst cases are not independent ones)
     if rng.random() < 0.5:
         s = zs @ rng.standard_normal(k)
         order = np.argsort(s)
-        xs = np.sort(xs)[order.argsort()] if rng.random() < 0.5 else np.sort(xs)[::-1][order.argsort()]
+        xs = (
+            np.sort(xs)[order.argsort()]
+            if rng.random() < 0.5
+            else np.sort(xs)[::-1][order.argsort()]
+        )
     p = rng.dirichlet(np.full(K, rng.choice([0.2, 1.0, 5.0])))
     return xs, zs, p, zlo, zhi
 
@@ -153,11 +160,15 @@ def check_monotone(trials=5000, seed=3):
 
 def main():
     worst, fmin = check_cv_factor()
-    print(f"1. CV betting factor: max_j E[factor_j] = {worst:.15f} (<= 1), min factor = {fmin:.3g} (>= 0)")
+    print(
+        f"1. CV betting factor: max_j E[factor_j] = {worst:.15f} (<= 1), min factor = {fmin:.3g} (>= 0)"
+    )
     assert worst <= 1 + TOL and fmin >= 0
     neg, pos = check_antithetic()
-    print(f"2. antithetic per-member product: max E = {neg:.15f} when Cov <= 0;"
-          f" {pos:.4f} when Cov > 0 (invalid)")
+    print(
+        f"2. antithetic per-member product: max E = {neg:.15f} when Cov <= 0;"
+        f" {pos:.4f} when Cov > 0 (invalid)"
+    )
     assert neg <= 1 + TOL and pos > 1
     s = check_strata()
     print(f"3. stratified cycle product: max E = {s:.15f} (<= 1)")

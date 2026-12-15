@@ -95,11 +95,18 @@ class IntervalSequentialTest:
         self._pass, self._fail = [], []
         for (bad, sign), (ok, ok_sign) in zip(bad_regions(config), ok_nulls(config), strict=True):
             self._pass.append(
-                [OneSidedEProcess(bad + sign * slack, sign, max(abs(mu0 - bad), tol), properties), sign]
+                [
+                    OneSidedEProcess(
+                        bad + sign * slack, sign, max(abs(mu0 - bad), tol), properties
+                    ),
+                    sign,
+                ]
             )
             far = mu0 - sign * 2.0 * tol
             self._fail.append(
-                OneSidedEProcess(ok + ok_sign * slack, ok_sign, max(abs(far - ok), tol), properties)
+                OneSidedEProcess(
+                    ok + ok_sign * slack, ok_sign, max(abs(far - ok), tol), properties
+                )
             )
         self._fail_offset = math.log(len(self._fail))
         self._fail_thr = math.log(1.0 / alpha) + _MARGIN

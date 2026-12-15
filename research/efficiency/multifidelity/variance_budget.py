@@ -99,7 +99,9 @@ def main():
             f = M[:, -1]
             VL = f.var()
             print(f"{name} {v}: sd(f_L) = {np.sqrt(VL):.4f}, C_L = {CL:.0f}")
-            print(f"  {'level':>6} {'C_l/C_L':>8} {'rho':>6} {'2-lvl MLMC':>11} {'ctrl var':>9} {'PPI R2':>7} {'PPI':>6}")
+            print(
+                f"  {'level':>6} {'C_l/C_L':>8} {'rho':>6} {'2-lvl MLMC':>11} {'ctrl var':>9} {'PPI R2':>7} {'PPI':>6}"
+            )
             for k in range(M.shape[1] - 1):
                 V0, Vd = M[:, k].var(), (f - M[:, k]).var()
                 mlmc = (np.sqrt(V0 * C[k]) + np.sqrt(Vd * CL)) ** 2 / (VL * CL)
@@ -107,19 +109,25 @@ def main():
                 cv = cv_work(rho**2, C[k] / CL)
                 r2 = ppi_r2(M, F, k, rng)
                 ppi = cv_work(r2, C[k] / CL)
-                print(f"  {k:6d} {C[k] / CL:8.3f} {rho:6.2f} {mlmc:11.3f} {cv:9.3f} {r2:7.2f} {ppi:6.3f}")
+                print(
+                    f"  {k:6d} {C[k] / CL:8.3f} {rho:6.2f} {mlmc:11.3f} {cv:9.3f} {r2:7.2f} {ppi:6.3f}"
+                )
             best = (np.inf, None)
             K = M.shape[1]
             for r in range(1, K):
                 for sub in itertools.combinations(range(K - 1), r):
                     lv = list(sub) + [K - 1]
-                    V = [M[:, lv[0]].var()] + [(M[:, b] - M[:, a]).var() for a, b in zip(lv, lv[1:])]
+                    V = [M[:, lv[0]].var()] + [
+                        (M[:, b] - M[:, a]).var() for a, b in zip(lv, lv[1:])
+                    ]
                     w = sum(np.sqrt(V[i] * C[lv[i]]) for i in range(len(lv))) ** 2 / (VL * CL)
                     best = min(best, (w, tuple(lv)))
             D = np.column_stack([M[:, 0], np.diff(M, axis=1)])
-            print(f"  best multilevel {best[0]:.3f} at levels {best[1]};"
-                  f" Rhee-Glynn single-term {rg_work(D, C, True):.3f},"
-                  f" coupled-sum {rg_work(D, C, False):.3f}\n")
+            print(
+                f"  best multilevel {best[0]:.3f} at levels {best[1]};"
+                f" Rhee-Glynn single-term {rg_work(D, C, True):.3f},"
+                f" coupled-sum {rg_work(D, C, False):.3f}\n"
+            )
 
 
 if __name__ == "__main__":

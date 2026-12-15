@@ -127,7 +127,9 @@ def moons_batch(rngs, variant="healthy", horizon=None, prob: MoonsMLP | None = N
 # ---------------------------------------------------------------------------
 
 
-def linreg_batch(rngs, variant="healthy", horizon=None, prob: LinRegSGD | None = None) -> BatchTrace:
+def linreg_batch(
+    rngs, variant="healthy", horizon=None, prob: LinRegSGD | None = None
+) -> BatchTrace:
     p = prob or PROBLEMS["linreg_sgd"]
     horizon = p.horizon if horizon is None else horizon
     d, B, K = p.d, p.batch, len(rngs)
@@ -195,14 +197,16 @@ def metropolis_batch(
         accepted += acc
         xs[:, t] = x
     ck = [c for c in p.checkpoints if c <= horizon]
-    metric = np.stack(
-        [np.clip(xs[:, c // 10 : c].mean(axis=1), -4.0, 5.0) for c in ck], axis=1
-    )
+    metric = np.stack([np.clip(xs[:, c // 10 : c].mean(axis=1), -4.0, 5.0) for c in ck], axis=1)
     aux = {"prop_mean": props.mean(axis=1)}
     return BatchTrace(np.array(ck), metric, xs, aux, {"accept_rate": accepted / horizon})
 
 
-BATCHED = {"moons_mlp": moons_batch, "linreg_sgd": linreg_batch, "metropolis_mean": metropolis_batch}
+BATCHED = {
+    "moons_mlp": moons_batch,
+    "linreg_sgd": linreg_batch,
+    "metropolis_mean": metropolis_batch,
+}
 
 
 def batch_sampler(name: str, variant: str = "healthy"):
@@ -277,7 +281,9 @@ def main():
         bt = time_batched(name, ks)
         print(f"{name:16} {1e3 * ser:8.2f} " + " ".join(f"{1e3 * bt[k]:8.3f}" for k in ks))
         print(f"{'  speed-up':16} {'1':>8} " + " ".join(f"{ser / bt[k]:8.1f}" for k in ks))
-        print(f"{'  batch call (ms)':16} {'':8} " + " ".join(f"{1e3 * bt[k] * k:8.1f}" for k in ks))
+        print(
+            f"{'  batch call (ms)':16} {'':8} " + " ".join(f"{1e3 * bt[k] * k:8.1f}" for k in ks)
+        )
 
 
 if __name__ == "__main__":

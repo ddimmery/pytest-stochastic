@@ -133,7 +133,9 @@ def part_a(trials):
         "single, var (2sd)^2": (plan_for(claim, variance=(2 * sd_x) ** 2), 1, False),
         "pair, var (2sd)^2": (plan_for(claim, variance=(2 * sd_p) ** 2), 2, True),
     }
-    print(f"{'replicate':22} {'variant':8} {'verdict':>8} {'replicates':>10} {'runs':>7} {'work':>9}")
+    print(
+        f"{'replicate':22} {'variant':8} {'verdict':>8} {'replicates':>10} {'runs':>7} {'work':>9}"
+    )
     for label, (plan, k, paired) in plans.items():
         for variant, (x, xa) in (("healthy", (hx, hxa)), ("broken", (bx, bxa))):
             stream = (x + xa) / 2 if paired else x
@@ -144,8 +146,11 @@ def part_a(trials):
                 ns.append(n)
                 ok.append(d if variant == "healthy" else not d)
             runs = k * np.mean(ns)
-            print(f"{label:22} {variant:8} {100 * np.mean(ok):7.0f}% {np.mean(ns):10.1f}"
-                  f" {runs:7.1f} {runs * COST['metropolis_mean']:9.0f}", flush=True)
+            print(
+                f"{label:22} {variant:8} {100 * np.mean(ok):7.0f}% {np.mean(ns):10.1f}"
+                f" {runs:7.1f} {runs * COST['metropolis_mean']:9.0f}",
+                flush=True,
+            )
 
 
 # ---------------------------------------------------------------------------
@@ -161,10 +166,14 @@ REGRESSION = {
 
 
 def part_b(trials):
-    print("\n## B. regression claims |E X_new - E X_ref| <= delta under CRN (400 seeds,"
-          " resampled with replacement past 400)")
-    print(f"{'problem':16} {'new code':11} {'sd X':>8} {'sd D indep':>10} {'sd D CRN':>9}"
-          f" {'E D':>9} {'var ratio':>9}")
+    print(
+        "\n## B. regression claims |E X_new - E X_ref| <= delta under CRN (400 seeds,"
+        " resampled with replacement past 400)"
+    )
+    print(
+        f"{'problem':16} {'new code':11} {'sd X':>8} {'sd D indep':>10} {'sd D CRN':>9}"
+        f" {'E D':>9} {'var ratio':>9}"
+    )
     for name, (col, delta, side) in REGRESSION.items():
         pool = load_pool(name)
         a, b = VR[name].claim["bounds"]
@@ -174,13 +183,25 @@ def part_b(trials):
             new = pool[f"healthy/{new_col}"]
             d_crn = new - ref
             d_ind = new - ref[rng.permutation(400)]
-            print(f"{name:16} {new_col:11} {new.std():8.4g} {d_ind.std():10.4g} {d_crn.std():9.4g}"
-                  f" {d_crn.mean():9.4g} {d_ind.var() / d_crn.var():9.1f}")
-        claim = dict(expected=0.0, atol=delta, side=side, bounds=(a - b, b - a),
-                     failure_prob=1e-8, miss_prob=1e-2)
-        print(f"  claim: |E D| <= {delta} (BAD: |E D| >= {2 * delta}); bounds of D ({a - b}, {b - a})")
-        print(f"  {'method':26} {'new code':11} {'verdict':>7} {'pairs':>7} {'runs (cached ref)':>17}"
-              f" {'runs (fresh ref)':>16}")
+            print(
+                f"{name:16} {new_col:11} {new.std():8.4g} {d_ind.std():10.4g} {d_crn.std():9.4g}"
+                f" {d_crn.mean():9.4g} {d_ind.var() / d_crn.var():9.1f}"
+            )
+        claim = dict(
+            expected=0.0,
+            atol=delta,
+            side=side,
+            bounds=(a - b, b - a),
+            failure_prob=1e-8,
+            miss_prob=1e-2,
+        )
+        print(
+            f"  claim: |E D| <= {delta} (BAD: |E D| >= {2 * delta}); bounds of D ({a - b}, {b - a})"
+        )
+        print(
+            f"  {'method':26} {'new code':11} {'verdict':>7} {'pairs':>7} {'runs (cached ref)':>17}"
+            f" {'runs (fresh ref)':>16}"
+        )
         pilot = 40
         for new_col in (col, "crn_broken"):
             new = pool[f"healthy/{new_col}"]
@@ -193,9 +214,17 @@ def part_b(trials):
             methods = {
                 "independent, bounds": (d_ind, plan_for(claim), False),
                 "CRN, bounds": (d_crn, plan_for(claim), True),
-                "independent, var (2sd)^2": (d_ind, plan_for(claim, variance=(2 * sd_ind) ** 2), False),
+                "independent, var (2sd)^2": (
+                    d_ind,
+                    plan_for(claim, variance=(2 * sd_ind) ** 2),
+                    False,
+                ),
                 "CRN, var (2sd)^2": (d_crn, plan_for(claim, variance=(2 * sd_crn) ** 2), True),
-                f"CRN, range +-{tight:.2g} (decl.)": (d_crn, plan_for(claim, bounds=(-tight, tight)), True),
+                f"CRN, range +-{tight:.2g} (decl.)": (
+                    d_crn,
+                    plan_for(claim, bounds=(-tight, tight)),
+                    True,
+                ),
             }
             for label, (stream, plan, crn) in methods.items():
                 ns, ok = [], []
@@ -209,8 +238,11 @@ def part_b(trials):
                     ok.append(d is True if new_col == col else d is not True)
                 pairs = np.nanmean(ns) if not all(np.isnan(ns)) else float("nan")
                 cached = pairs if crn else float("nan")
-                print(f"  {label:26} {new_col:11} {100 * np.mean(ok):6.0f}% {pairs:7.1f}"
-                      f" {cached:17.1f} {2 * pairs:16.1f}", flush=True)
+                print(
+                    f"  {label:26} {new_col:11} {100 * np.mean(ok):6.0f}% {pairs:7.1f}"
+                    f" {cached:17.1f} {2 * pairs:16.1f}",
+                    flush=True,
+                )
 
 
 # ---------------------------------------------------------------------------
@@ -254,8 +286,10 @@ def part_c(trials):
     beta, alpha = 1e-2, 1e-8
     delta_ref = beta / 10
     L, U = betting_ci(ref_all, 0.0, 1.0, delta_ref, grid_m={1: 0.93, -1: 0.96})
-    print(f"  reference: N_ref = {len(ref_all)} runs, mean {ref_all.mean():.4f},"
-          f" {100 * (1 - delta_ref):.1f}% CI [{L:.4f}, {U:.4f}]")
+    print(
+        f"  reference: N_ref = {len(ref_all)} runs, mean {ref_all.mean():.4f},"
+        f" {100 * (1 - delta_ref):.1f}% CI [{L:.4f}, {U:.4f}]"
+    )
     # BAD: E X_new <= 0.84  ->  E D <= 0.84 - mu_ref <= 0.84 - L.  OK side analogous.
     m_pass = 0.84 - L
     print(f"  pass: reject E D <= {m_pass:.4f} at miss budget {beta - delta_ref:.3g}")
@@ -265,8 +299,10 @@ def part_c(trials):
         d = new - ref
         sd = d[:40].std(ddof=1)
         results = {}
-        for label, props in (("bounds (-1, 1)", {"bounds": (-1.0, 1.0)}),
-                             ("variance (2 sd_D)^2", {"variance": max((2 * sd) ** 2, 1e-10)})):
+        for label, props in (
+            ("bounds (-1, 1)", {"bounds": (-1.0, 1.0)}),
+            ("variance (2 sd_D)^2", {"variance": max((2 * sd) ** 2, 1e-10)}),
+        ):
             ns, passes = [], []
             for t in range(trials):
                 idx = trial_order(400, t, 5000)
@@ -288,7 +324,9 @@ def part_c(trials):
                 ns.append(n_used)
                 passes.append(passed)
             results[label] = (np.mean(ns), np.mean(passes))
-        txt = "; ".join(f"{k}: pass {100 * p:.0f}% after {n:.1f} runs" for k, (n, p) in results.items())
+        txt = "; ".join(
+            f"{k}: pass {100 * p:.0f}% after {n:.1f} runs" for k, (n, p) in results.items()
+        )
         print(f"  new = {new_col:11} sd_D = {sd:.4f}  {txt}")
 
 

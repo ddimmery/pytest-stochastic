@@ -11,6 +11,7 @@ of 1:10.  Must be <= 0.1.
 
     uv run python research/efficiency/multifidelity/sim_stress.py [--trials 400]
 """
+
 import argparse
 
 import numpy as np
@@ -20,8 +21,9 @@ ap = argparse.ArgumentParser()
 ap.add_argument("--trials", type=int, default=400)
 ap.add_argument("--horizon", type=int, default=150)
 args = ap.parse_args()
-claim = dict(expected=0.6, atol=0.05, bounds=(0.0, 1.0), side="greater",
-             failure_prob=0.1, miss_prob=0.1)
+claim = dict(
+    expected=0.6, atol=0.05, bounds=(0.0, 1.0), side="greater", failure_prob=0.1, miss_prob=0.1
+)
 cfg = make_config(claim)
 levels = [Level(bounds=(0.0, 1.0)), Level(bounds=(-0.2, 0.2))]
 test = MultilevelTest(cfg, levels)

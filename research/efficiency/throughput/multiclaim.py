@@ -79,16 +79,27 @@ def part1(seeds=range(1000, 1020)):
         per = np.array(per)
         sep = per.sum(axis=1)
         print(f"  {variant}: verdicts (last seed) {dict(zip(NAMES, verdicts))}")
-        print("    N per claim (mean): " + ", ".join(f"{n}={m:.1f}" for n, m in zip(NAMES, per.mean(0))))
-        print(f"    separate tests: {sep.mean():.1f} runs; shared: {np.mean(shared):.1f} runs "
-              f"(x{np.mean(sep / np.array(shared)):.2f}); shared, stop at first failure: "
-              f"{np.mean(first_fail):.1f} runs (x{np.mean(sep / np.array(first_fail)):.2f})")
+        print(
+            "    N per claim (mean): "
+            + ", ".join(f"{n}={m:.1f}" for n, m in zip(NAMES, per.mean(0)))
+        )
+        print(
+            f"    separate tests: {sep.mean():.1f} runs; shared: {np.mean(shared):.1f} runs "
+            f"(x{np.mean(sep / np.array(shared)):.2f}); shared, stop at first failure: "
+            f"{np.mean(first_fail):.1f} runs (x{np.mean(sep / np.array(first_fail)):.2f})"
+        )
     # Cost of splitting failure_prob four ways for the accuracy claim alone.
     for fp_split in (1, 4):
         p = moons_plans(J=fp_split)[0]
-        ns = [run_claims(BatchSource(lambda r: moons_suite("healthy")(r)[:, :1], s, fixed(8)), [p]).used
-              for s in list(seeds)[:5]]
-        print(f"  accuracy claim alone, failure_prob=1e-8/{fp_split}: N = {np.mean(ns):.1f} (5 seeds)")
+        ns = [
+            run_claims(
+                BatchSource(lambda r: moons_suite("healthy")(r)[:, :1], s, fixed(8)), [p]
+            ).used
+            for s in list(seeds)[:5]
+        ]
+        print(
+            f"  accuracy claim alone, failure_prob=1e-8/{fp_split}: N = {np.mean(ns):.1f} (5 seeds)"
+        )
 
 
 def synthetic(means):
@@ -107,10 +118,18 @@ def synthetic(means):
 
 def part2(trials=1000):
     sides = ("greater", "less", "two-sided", "greater")
-    plans = [plan_for(dict(expected=0.5, atol=0.1, bounds=(0.0, 1.0), side=s,
-                           failure_prob=0.1, miss_prob=0.1)) for s in sides]
-    print(f"\nPart 2: error rates, 4 correlated claims, failure_prob = miss_prob = 0.1 each "
-          f"({trials} trials per scenario)")
+    plans = [
+        plan_for(
+            dict(
+                expected=0.5, atol=0.1, bounds=(0.0, 1.0), side=s, failure_prob=0.1, miss_prob=0.1
+            )
+        )
+        for s in sides
+    ]
+    print(
+        f"\nPart 2: error rates, 4 correlated claims, failure_prob = miss_prob = 0.1 each "
+        f"({trials} trials per scenario)"
+    )
     # OK boundary for every claim: mean exactly 0.5.
     scen = {
         "all at OK boundary (0.5)": [0.5, 0.5, 0.5, 0.5],
@@ -130,7 +149,9 @@ def part2(trials=1000):
             v = np.array([c.passed for c in res.claims])
             if t < 100:  # each claim alone, on its own column of the same stream
                 for j, p in enumerate(plans):
-                    alone = run_claims(BatchSource(lambda r, j=j: f(r)[:, j], 50_000 + t, fixed(128)), [p])
+                    alone = run_claims(
+                        BatchSource(lambda r, j=j: f(r)[:, j], 50_000 + t, fixed(128)), [p]
+                    )
                     a = alone.claims[0]
                     mismatches += (a.passed, a.n) != (res.claims[j].passed, res.claims[j].n)
             fails += ~v
@@ -138,11 +159,15 @@ def part2(trials=1000):
             overall_pass += v.all()
             ns.append(res.used)
         rate = fails / trials
-        print(f"  {label}: P(claim fails) = {np.round(rate, 3).tolist()}, "
-              f"P(any fails) = {any_fail / trials:.3f}, P(all pass) = {overall_pass / trials:.3f}, "
-              f"mean N = {np.mean(ns):.0f}")
-    print(f"  claim verdicts and n differing from the claim run alone (first 100 trials of each "
-          f"scenario, 4 claims): {mismatches}")
+        print(
+            f"  {label}: P(claim fails) = {np.round(rate, 3).tolist()}, "
+            f"P(any fails) = {any_fail / trials:.3f}, P(all pass) = {overall_pass / trials:.3f}, "
+            f"mean N = {np.mean(ns):.0f}"
+        )
+    print(
+        f"  claim verdicts and n differing from the claim run alone (first 100 trials of each "
+        f"scenario, 4 claims): {mismatches}"
+    )
 
 
 if __name__ == "__main__":

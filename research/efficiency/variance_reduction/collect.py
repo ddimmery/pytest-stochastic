@@ -215,7 +215,11 @@ CV_BOUNDS = {
 
 def main():
     POOLS.mkdir(exist_ok=True)
-    builders = {"moons_mlp": moons_pool, "linreg_sgd": linreg_pool, "metropolis_mean": metropolis_pool}
+    builders = {
+        "moons_mlp": moons_pool,
+        "linreg_sgd": linreg_pool,
+        "metropolis_mean": metropolis_pool,
+    }
     means = cv_means()
     for name, build in builders.items():
         arrays = {}

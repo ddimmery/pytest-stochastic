@@ -191,9 +191,7 @@ class CombinedNull:
             lo, hi = props[k]["bounds"]
             G = max(1, math.ceil((hi - lo) / h - 1e-9))
             self.sizes.append(G)
-            self.grids.append(
-                NullGrid(lo + h * np.arange(1, G + 1), gap, props[k], zero_weight)
-            )
+            self.grids.append(NullGrid(lo + h * np.arange(1, G + 1), gap, props[k], zero_weight))
         nJ = sum(s - 1 for s in self.sizes) + 1
         base = m - sum(los[: self.K - 1])
         self.grids.append(NullGrid(base - h * np.arange(nJ), gap, props[-1], zero_weight))

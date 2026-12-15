@@ -101,7 +101,9 @@ def e2_substitution(trials=3000, seed=0):
     assert worst_sure <= 1 + 1e-12 and worst_shift <= 1 + 1e-12
     print(f"E2 sure intervals: max E[exp g] = {worst_sure:.12f} (<= 1)")
     print(f"E2 delta-intervals, shifted null: max E[exp g] = {worst_shift:.12f} (<= 1)")
-    print(f"E2 delta-intervals, unshifted null: max E[exp g] = {worst_noshift:.4f} (> 1: the shift is needed)")
+    print(
+        f"E2 delta-intervals, unshifted null: max E[exp g] = {worst_noshift:.4f} (> 1: the shift is needed)"
+    )
 
 
 def crossing_probability(theta, p, sign, n_cap, threshold, gap=0.03):
@@ -179,7 +181,9 @@ def e4_prequential(seed=0):
                 tot += prob * math.exp(eb_block_log_evalue(row, theta))
         worst_block = max(worst_block, tot)
     assert worst_block <= 1 + 1e-12
-    print(f"E4 block e-value, adaptive mu_i, n=10 enumerated: max E[M 1{{H}}] = {worst_block:.6f} (<= 1)")
+    print(
+        f"E4 block e-value, adaptive mu_i, n=10 enumerated: max E[M 1{{H}}] = {worst_block:.6f} (<= 1)"
+    )
 
 
 if __name__ == "__main__":

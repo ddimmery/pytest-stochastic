@@ -39,7 +39,9 @@ from certify import CertifiedReaches, PrequentialBlockReaches
 from core import IntervalSequentialTest, Obs, Reaches, plan_for
 from streams import linreg_stream
 
-CLAIM = dict(expected=0.8, atol=0.1, side="greater", bounds=(0.0, 1.0), failure_prob=0.1, miss_prob=0.1)
+CLAIM = dict(
+    expected=0.8, atol=0.1, side="greater", bounds=(0.0, 1.0), failure_prob=0.1, miss_prob=0.1
+)
 M_BAD, MU0 = 0.6, 0.8
 
 
@@ -55,7 +57,9 @@ def outer(pool_one, pool_zero, w_one, slack, tests, seed, cap=None):
     passes = fails = capped = 0
     runs = []
     for _ in range(tests):
-        t = IntervalSequentialTest(plan.config, {"bounds": (0.0, 1.0)}, plan.alpha_seq, plan.beta_seq, slack)
+        t = IntervalSequentialTest(
+            plan.config, {"bounds": (0.0, 1.0)}, plan.alpha_seq, plan.beta_seq, slack
+        )
         d = None
         for i in range(n_cap):
             pool = pool_one if rng.random() < w_one else pool_zero
@@ -81,7 +85,9 @@ def c1_pool(n=3000):
                     break
             out.append((st.lo, st.up))
     one, zero = np.array(one), np.array(zero)
-    print(f"C1 pool: P(hit | healthy) = {one[:, 0].mean():.4f}, P(hit | broken) = {zero[:, 0].mean():.4f}")
+    print(
+        f"C1 pool: P(hit | healthy) = {one[:, 0].mean():.4f}, P(hit | broken) = {zero[:, 0].mean():.4f}"
+    )
     return one, zero
 
 
@@ -164,16 +170,29 @@ def main():
     print("budgets: failure_prob = miss_prob = 0.1; claim P(Y=1) >= 0.8, BAD <= 0.6")
 
     one, zero = c1_pool(a.pool)
-    report("C1 BAD boundary (P(hit) = 0.6): miss rate = P(pass)", outer(one, zero, M_BAD, 0.0, T, 11))
-    report("C1 OK boundary (P(hit) = 0.8): false-fail rate = P(fail)", outer(one, zero, MU0, 0.0, T, 12))
+    report(
+        "C1 BAD boundary (P(hit) = 0.6): miss rate = P(pass)", outer(one, zero, M_BAD, 0.0, T, 11)
+    )
+    report(
+        "C1 OK boundary (P(hit) = 0.8): false-fail rate = P(fail)",
+        outer(one, zero, MU0, 0.0, T, 12),
+    )
 
     for name, pool_fn in (("C2", c2_pool), ("C3", c3_pool)):
         delta = 0.1
         hz, eo, ho, ez = pool_fn(a.pool, delta)
         tc, cap = a.tests // 2, 500
-        report(f"{name} BAD boundary, slack = delta: P(pass)", outer(eo, hz, M_BAD, delta, tc, 21, cap))
-        report(f"{name} BAD boundary, no slack (invalid): P(pass)", outer(eo, hz, M_BAD, 0.0, tc, 22, cap))
-        report(f"{name} OK boundary, slack = delta: P(fail)", outer(ho, ez, MU0, delta, tc, 23, cap))
+        report(
+            f"{name} BAD boundary, slack = delta: P(pass)",
+            outer(eo, hz, M_BAD, delta, tc, 21, cap),
+        )
+        report(
+            f"{name} BAD boundary, no slack (invalid): P(pass)",
+            outer(eo, hz, M_BAD, 0.0, tc, 22, cap),
+        )
+        report(
+            f"{name} OK boundary, slack = delta: P(fail)", outer(ho, ez, MU0, delta, tc, 23, cap)
+        )
 
 
 if __name__ == "__main__":

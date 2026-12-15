@@ -33,11 +33,19 @@ def linreg():
     M = np.array([p.run(np.random.default_rng(50_000 + s)).metric for s in range(N)])
     tau = np.argmax(M <= 0.01, axis=1)  # index (step - 1)
     after = np.array([M[i, t:].max() for i, t in enumerate(tau)])
-    print(f"linreg healthy, {N} runs: first hit of 0.01 at step median {np.median(tau) + 1:.0f}, max {tau.max() + 1}")
-    print(f"  max error after the hit: median {np.median(after):.4f}, 99th pct {np.quantile(after, 0.99):.4f}, max {after.max():.4f}")
-    print(f"  P(final > 0.01) = {(M[:, -1] > 0.01).mean():.4f}, P(final > 0.02) = {(M[:, -1] > 0.02).mean():.4f}")
+    print(
+        f"linreg healthy, {N} runs: first hit of 0.01 at step median {np.median(tau) + 1:.0f}, max {tau.max() + 1}"
+    )
+    print(
+        f"  max error after the hit: median {np.median(after):.4f}, 99th pct {np.quantile(after, 0.99):.4f}, max {after.max():.4f}"
+    )
+    print(
+        f"  P(final > 0.01) = {(M[:, -1] > 0.01).mean():.4f}, P(final > 0.02) = {(M[:, -1] > 0.02).mean():.4f}"
+    )
     tail = M[:, 400:].mean(axis=1)
-    print(f"  between-run s.d.: final error {M[:, -1].std():.5f}, mean error over steps 401-800 {tail.std():.5f}")
+    print(
+        f"  between-run s.d.: final error {M[:, -1].std():.5f}, mean error over steps 401-800 {tail.std():.5f}"
+    )
     mean = M.mean(axis=0)
     for t in (150, 200, 300, 400):
         sd = M[:, t - 1].std() / np.sqrt(N)
@@ -53,19 +61,25 @@ def moons():
         mono_loss = np.mean([np.all(np.diff(r.curve) <= 1e-12) for r in runs])
         drops = A[:, :-1] - np.minimum.accumulate(A[:, ::-1], axis=1)[:, ::-1][:, 1:]
         worst_drop = (np.maximum.accumulate(A, axis=1) - A).max(axis=1)
-        print(f"moons {v}, {N // 2} runs: training loss monotone in {100 * mono_loss:.0f}% of runs; "
-              f"largest later drop in held-out acc: median {np.median(worst_drop):.4f}, "
-              f"max {worst_drop.max():.4f}")
+        print(
+            f"moons {v}, {N // 2} runs: training loss monotone in {100 * mono_loss:.0f}% of runs; "
+            f"largest later drop in held-out acc: median {np.median(worst_drop):.4f}, "
+            f"max {worst_drop.max():.4f}"
+        )
         del drops
-        print(f"  mean held-out acc at steps 150/250/300: {A[:, 14].mean():.3f}/{A[:, 24].mean():.3f}/{A[:, 29].mean():.3f}; "
-              f"P(max acc >= .88) = {(A.max(axis=1) >= 0.88).mean():.3f}")
+        print(
+            f"  mean held-out acc at steps 150/250/300: {A[:, 14].mean():.3f}/{A[:, 24].mean():.3f}/{A[:, 29].mean():.3f}; "
+            f"P(max acc >= .88) = {(A.max(axis=1) >= 0.88).mean():.3f}"
+        )
         if v == "healthy":
             hit = A >= 0.9
             ok = hit.any(axis=1)
             idx = hit.argmax(axis=1)
             fin = A[ok, -1]
-            print(f"  reached 0.9 in {100 * ok.mean():.0f}%; of those, P(final < 0.9) = {(fin < 0.9).mean():.3f}, "
-                  f"final - acc at hit: min {np.min(fin - A[ok, idx[ok]]):+.4f}")
+            print(
+                f"  reached 0.9 in {100 * ok.mean():.0f}%; of those, P(final < 0.9) = {(fin < 0.9).mean():.3f}, "
+                f"final - acc at hit: min {np.min(fin - A[ok, idx[ok]]):+.4f}"
+            )
 
 
 def certification(n=100):
@@ -85,8 +99,10 @@ def certification(n=100):
                         break
                 lo.append(st.lo)
                 up.append(st.up)
-            print(f"moons certified theta={theta} every {every}, {v}: P(lo=1) = {np.mean(lo):.2f}, "
-                  f"P(up=1) = {np.mean(up):.2f}")
+            print(
+                f"moons certified theta={theta} every {every}, {v}: P(lo=1) = {np.mean(lo):.2f}, "
+                f"P(up=1) = {np.mean(up):.2f}"
+            )
 
 
 def online(n=40):
@@ -96,7 +112,9 @@ def online(n=40):
     for v in ("healthy", "broken"):
         acc = []
         for s in range(n):
-            for o in online_moons_stream(np.random.default_rng(80_000 + s), v, every=ONLINE["horizon"]):
+            for o in online_moons_stream(
+                np.random.default_rng(80_000 + s), v, every=ONLINE["horizon"]
+            ):
                 pass
             acc.append(o.payload["eval"].correct(20_000).mean())
         print(f"online moons {v}: final accuracy mean {np.mean(acc):.3f} (s.d. {np.std(acc):.4f})")

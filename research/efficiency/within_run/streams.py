@@ -30,7 +30,9 @@ LINREG = LinRegSGD()
 MOONS = MoonsMLP()
 
 
-def linreg_stream(rng: np.random.Generator, variant: str = "healthy", horizon: int = 800) -> Iterator[Obs]:
+def linreg_stream(
+    rng: np.random.Generator, variant: str = "healthy", horizon: int = 800
+) -> Iterator[Obs]:
     """Yields Obs(step, 1, rel. squared distance to w*, prequential minibatch loss)."""
     p = LINREG
     d, B = p.d, p.batch

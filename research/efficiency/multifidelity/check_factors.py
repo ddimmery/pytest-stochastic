@@ -35,7 +35,13 @@ assert err < 1e-9
 
 # 2. exact E[exp g] <= 1 at mean == null
 worst = -np.inf
-for lo, hi, var in [(-1, 1, None), (-0.1, 0.25, None), (0, 1, None), (-0.05, 0.05, 1e-3), (-1, 1, 4e-4)]:
+for lo, hi, var in [
+    (-1, 1, None),
+    (-0.1, 0.25, None),
+    (0, 1, None),
+    (-0.05, 0.05, 1e-3),
+    (-1, 1, 4e-4),
+]:
     props = {"bounds": (lo, hi)} | ({"variance": var} if var else {})
     for gap in (0.01, 0.06, 0.3):
         nulls = lo + (hi - lo) * np.linspace(0.01, 0.99, 25)

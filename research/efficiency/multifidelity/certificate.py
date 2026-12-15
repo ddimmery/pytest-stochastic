@@ -30,16 +30,22 @@ import math
 
 import numpy as np
 from common import plan_for
+from mf import make_config
 
 from pytest_stochastic.runtime import run_test
-from pytest_stochastic.sequential import OneSidedEProcess, bad_regions, ok_nulls, passes_tolerance_rule
-from mf import make_config
+from pytest_stochastic.sequential import (
+    OneSidedEProcess,
+    bad_regions,
+    ok_nulls,
+    passes_tolerance_rule,
+)
 
 D, N, RHO, NOISE, HORIZON = 20, 100, 0.05, 1.0, 2560
 W_STAR = np.linspace(-1.0, 1.0, D)
 NORM = float(W_STAR @ W_STAR)
-CLAIM = dict(expected=0.06, atol=0.02, bounds=(0.0, 1.0), side="less",
-             failure_prob=1e-8, miss_prob=1e-2)
+CLAIM = dict(
+    expected=0.06, atol=0.02, bounds=(0.0, 1.0), side="less", failure_prob=1e-8, miss_prob=1e-2
+)
 
 
 def replicate(rng, variant="healthy", width=None):
@@ -84,13 +90,21 @@ class IntervalTest:
     def __init__(self, config):
         self.cfg = config
         mu0, tol = config.expected, config.tol
-        self.passp = [(OneSidedEProcess(m, s, max(abs(mu0 - m), tol), dict(config.declared_properties)), s)
-                      for m, s in bad_regions(config)]
+        self.passp = [
+            (OneSidedEProcess(m, s, max(abs(mu0 - m), tol), dict(config.declared_properties)), s)
+            for m, s in bad_regions(config)
+        ]
         self.failp = []
         for (bad, sign), (ok, ok_sign) in zip(bad_regions(config), ok_nulls(config), strict=True):
             far = mu0 - sign * 2.0 * tol
-            self.failp.append((OneSidedEProcess(ok, ok_sign, max(abs(far - ok), tol),
-                                                dict(config.declared_properties)), ok_sign))
+            self.failp.append(
+                (
+                    OneSidedEProcess(
+                        ok, ok_sign, max(abs(far - ok), tol), dict(config.declared_properties)
+                    ),
+                    ok_sign,
+                )
+            )
         self.tp = math.log(1 / config.miss_prob)
         self.tf = math.log(1 / config.failure_prob) + math.log(len(self.failp))
         self.done = [False] * len(self.passp)
@@ -137,15 +151,27 @@ def main():
             bad += not (lo - 1e-12 <= f <= hi + 1e-12)
     print(f"containment violations in 600 interval/full-run pairs: {bad}\n")
     sd = np.std([r[2] for r in full["healthy"]])
-    print(f"{'design':32} {'variant':8} {'replicates':>10} {'steps/rep':>9} {'cost':>8} {'pass':>5}")
+    print(
+        f"{'design':32} {'variant':8} {'replicates':>10} {'steps/rep':>9} {'cost':>8} {'pass':>5}"
+    )
     for v in ("healthy", "broken"):
         for decl, extra in (("bounds", {}), ("var=(2sd)^2", {"variance": (2 * sd) ** 2})):
             plan = plan_for(CLAIM, **extra)
-            out = [run_test(lambda rng: replicate(rng, v)[2], plan, seed=t) for t in range(args.trials)]
+            out = [
+                run_test(lambda rng: replicate(rng, v)[2], plan, seed=t)
+                for t in range(args.trials)
+            ]
             n = np.mean([o.n for o in out])
-            print(f"{'baseline full runs, ' + decl:32} {v:8} {n:10.1f} {HORIZON + 10:9.0f} "
-                  f"{n * (HORIZON + 10):8.0f} {np.mean([o.passed for o in out]):5.2f}")
-        for width, decl in ((0.02, {}), (0.005, {}), (0.001, {}), (0.005, {"variance": (2 * sd) ** 2})):
+            print(
+                f"{'baseline full runs, ' + decl:32} {v:8} {n:10.1f} {HORIZON + 10:9.0f} "
+                f"{n * (HORIZON + 10):8.0f} {np.mean([o.passed for o in out]):5.2f}"
+            )
+        for width, decl in (
+            (0.02, {}),
+            (0.005, {}),
+            (0.001, {}),
+            (0.005, {"variance": (2 * sd) ** 2}),
+        ):
             cfg = make_config(CLAIM, **decl)
             ns, costs, passes = [], [], 0
             for t in range(args.trials):
@@ -161,16 +187,23 @@ def main():
                 costs.append(cost)
                 passes += out == "pass"
             lab = f"certified, width {width}" + (", var" if decl else "")
-            print(f"{lab:32} {v:8} {np.mean(ns):10.1f} "
-                  f"{np.mean(costs) / np.mean(ns):9.1f} {np.mean(costs):8.0f} {passes / args.trials:5.2f}")
+            print(
+                f"{lab:32} {v:8} {np.mean(ns):10.1f} "
+                f"{np.mean(costs) / np.mean(ns):9.1f} {np.mean(costs):8.0f} {passes / args.trials:5.2f}"
+            )
 
 
 def error_check(trials=300):
     """At budgets 0.1: claims whose BAD boundary (pass side) or OK boundary
     (fail side) sits on the healthy E f_L = 0.0325 (estimated on 4000 runs)."""
     mu = np.mean([replicate(np.random.default_rng(10**6 + i))[2] for i in range(4000)])
-    for label, expected, want in (("BAD boundary", mu - 0.02, "pass"), ("OK boundary", mu, "fail")):
-        cfg = make_config(dict(CLAIM, expected=expected, atol=0.01, failure_prob=0.1, miss_prob=0.1))
+    for label, expected, want in (
+        ("BAD boundary", mu - 0.02, "pass"),
+        ("OK boundary", mu, "fail"),
+    ):
+        cfg = make_config(
+            dict(CLAIM, expected=expected, atol=0.01, failure_prob=0.1, miss_prob=0.1)
+        )
         bad = 0
         for t in range(trials):
             r = np.random.default_rng(2000 + t)
@@ -178,7 +211,9 @@ def error_check(trials=300):
             while (out := test.update(*replicate(r, "healthy", 0.005)[:2])) is None:
                 pass
             bad += out == want
-        print(f"E f_L on the {label}: P({want}) = {bad / trials:.3f} (budget 0.1, {trials} trials)")
+        print(
+            f"E f_L on the {label}: P({want}) = {bad / trials:.3f} (budget 0.1, {trials} trials)"
+        )
 
 
 if __name__ == "__main__":

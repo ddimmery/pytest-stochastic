@@ -89,8 +89,10 @@ def main():
     rng = np.random.default_rng(5)
     rows = []
     print("Earliest verdicts and hard-capacity rounds (30 streams per case).")
-    print(f"{'problem':16} {'case':22} {'n_pass*':>7} {'n_fail*':>7} {'n(x̂)':>6} {'N':>6} "
-          + " ".join(f"{'K=' + str(k) + ' rnds':>10} {'waste':>6}" for k in (1, 8, 64)))
+    print(
+        f"{'problem':16} {'case':22} {'n_pass*':>7} {'n_fail*':>7} {'n(x̂)':>6} {'N':>6} "
+        + " ".join(f"{'K=' + str(k) + ' rnds':>10} {'waste':>6}" for k in (1, 8, 64))
+    )
     for name in PROBLEMS:
         plans = declarations(name)
         pilot = np.array(data[name]["pilot"])
@@ -104,8 +106,10 @@ def main():
             for K in (1, 8, 64):
                 rr = np.array([ceil_div(n, K) for n in Ns])
                 cap.append((rr.mean(), (K * rr - Ns).mean()))
-            print(f"{name:16} {key:22} {n_pass!s:>7} {n_fail!s:>7} {n_hat!s:>6} {Ns.mean():6.1f} "
-                  + " ".join(f"{r:10.2f} {w:6.1f}" for r, w in cap))
+            print(
+                f"{name:16} {key:22} {n_pass!s:>7} {n_fail!s:>7} {n_hat!s:>6} {Ns.mean():6.1f} "
+                + " ".join(f"{r:10.2f} {w:6.1f}" for r, w in cap)
+            )
 
             # Elastic schedules.
             first = min(n_pass or 1, n_fail or 1)
@@ -118,6 +122,7 @@ def main():
                     pool = pilot if len(seen) < 10 else np.asarray(seen)
                     rem = bootstrap_remaining(plan, seen, pool, rng)
                     return int(np.ceil(margin * np.quantile(rem, q)))
+
                 return f
 
             def point(s, r, seen):
@@ -125,8 +130,12 @@ def main():
                 # replicate scored the pilot mean; then re-plan by bootstrap
                 return int(np.ceil(1.1 * n_hat)) if r == 0 else boot(0.9, 1.1)(s, r, seen)
 
-            pol = {"doubling": doubling, "boot q=0.9": boot(0.9),
-                   "boot q=0.9 x1.1": boot(0.9, 1.1), "1.1 n(x̂)": point}
+            pol = {
+                "doubling": doubling,
+                "boot q=0.9": boot(0.9),
+                "boot q=0.9 x1.1": boot(0.9, 1.1),
+                "1.1 n(x̂)": point,
+            }
             res = {}
             for pname, fn in pol.items():
                 rr, cc = [], []
@@ -139,8 +148,10 @@ def main():
     print("\nElastic capacity: mean rounds, P(one round), replicates computed / N.")
     print(f"{'problem':16} {'case':22} {'N':>6} " + " ".join(f"{p:>22}" for p in rows[0][3]))
     for name, key, N, res in rows:
-        print(f"{name:16} {key:22} {N:6.1f} "
-              + " ".join(f"{a:6.2f} {b:6.2f} {c:7.2f}  " for a, b, c in res.values()))
+        print(
+            f"{name:16} {key:22} {N:6.1f} "
+            + " ".join(f"{a:6.2f} {b:6.2f} {c:7.2f}  " for a, b, c in res.values())
+        )
 
 
 if __name__ == "__main__":

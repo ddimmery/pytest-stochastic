@@ -49,20 +49,30 @@ def main():
         v_inner = float(np.mean(p_hat * (1 - p_hat)))
         v_outer = float(np.var(p_hat, ddof=1) - v_inner / 200000)
         n_star = math.sqrt(300 * v_inner / (c_point * v_outer))
-        print(f"{variant}: V_outer = {v_outer:.3g} (sd {math.sqrt(v_outer):.4f}), "
-              f"v_inner = {v_inner:.3g}; inner share at n=2000: "
-              f"{v_inner / 2000 / (v_outer + v_inner / 2000):.1%}; variance-limited optimum n* = {n_star:.0f}")
-        print(f"  {'n_test':>7} {'sd':>7} {'work/run':>8} {'bounds runs':>11} {'work':>8}"
-              f" {'var runs':>8} {'work':>7}")
+        print(
+            f"{variant}: V_outer = {v_outer:.3g} (sd {math.sqrt(v_outer):.4f}), "
+            f"v_inner = {v_inner:.3g}; inner share at n=2000: "
+            f"{v_inner / 2000 / (v_outer + v_inner / 2000):.1%}; variance-limited optimum n* = {n_star:.0f}"
+        )
+        print(
+            f"  {'n_test':>7} {'sd':>7} {'work/run':>8} {'bounds runs':>11} {'work':>8}"
+            f" {'var runs':>8} {'work':>7}"
+        )
         for n in sorted(cols):
             x = cols[n]
             work = 300 + 6 * c_point * n  # problems.py evaluates at 6 checkpoints
             out = []
             for plan in (plan_for(claim), plan_for(claim, variance=(2 * pilot_sd[n]) ** 2)):
-                ns = [run_framework(x[trial_order(400, t, 5000)], plan)[1] for t in range(args.trials)]
+                ns = [
+                    run_framework(x[trial_order(400, t, 5000)], plan)[1]
+                    for t in range(args.trials)
+                ]
                 out.append(np.mean(ns))
-            print(f"  {n:7d} {x.std(ddof=1):7.4f} {work:8.0f} {out[0]:11.1f} {out[0] * work:8.0f}"
-                  f" {out[1]:8.1f} {out[1] * work:7.0f}", flush=True)
+            print(
+                f"  {n:7d} {x.std(ddof=1):7.4f} {work:8.0f} {out[0]:11.1f} {out[0] * work:8.0f}"
+                f" {out[1]:8.1f} {out[1] * work:7.0f}",
+                flush=True,
+            )
 
     print("\n## metropolis: Rao-Blackwellised chain average")
     mp = load_pool("metropolis_mean")
@@ -70,8 +80,10 @@ def main():
         x, rb = mp[f"{variant}/final"], mp[f"{variant}/alt_rb"]
         diff = rb - x
         se = diff.std(ddof=1) / math.sqrt(len(diff))
-        print(f"{variant}: var(RB)/var(X) = {rb.var() / x.var():.3f}; "
-              f"mean(RB - X) = {diff.mean():.2e} +- {se:.1e} (s.e.; 0 expected)")
+        print(
+            f"{variant}: var(RB)/var(X) = {rb.var() / x.var():.3f}; "
+            f"mean(RB - X) = {diff.mean():.2e} +- {se:.1e} (s.e.; 0 expected)"
+        )
 
 
 if __name__ == "__main__":

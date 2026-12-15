@@ -71,11 +71,15 @@ def main():
         plan = plan_for(claim)
         beta, alpha = plan.beta_seq, plan.alpha_seq
         m_bad = claim["expected"] - 2 * claim["atol"]
-        print(f"\n{rname}: mu={mu} sigma={sigma} claim {claim['expected']}+-{claim['atol']}"
-              f" (BAD boundary {m_bad:.3f}; sigma^2 / (gap * r) ="
-              f" {sigma**2 / ((mu - m_bad) * m_bad):.3g})")
-        print(f"{'rho':>6} {'pred plain':>10} {'pred cv':>8} {'bnd plain':>9} {'bnd cv':>7}"
-              f" {'bnd shrink':>10} {'var plain':>9} {'var cv':>7}")
+        print(
+            f"\n{rname}: mu={mu} sigma={sigma} claim {claim['expected']}+-{claim['atol']}"
+            f" (BAD boundary {m_bad:.3f}; sigma^2 / (gap * r) ="
+            f" {sigma**2 / ((mu - m_bad) * m_bad):.3g})"
+        )
+        print(
+            f"{'rho':>6} {'pred plain':>10} {'pred cv':>8} {'bnd plain':>9} {'bnd cv':>7}"
+            f" {'bnd shrink':>10} {'var plain':>9} {'var cv':>7}"
+        )
         rng = np.random.default_rng(1)
         for rho in RHOS:
             big_x, big_z = draw(rng, 200_000, mu, sigma, rho)
@@ -88,20 +92,28 @@ def main():
             plan_vp = plan_for(claim, variance=(2 * sigma) ** 2)
             ylo, yhi = 0.0 - c_star * S3, 1.0 + c_star * S3
             plan_vc = plan_for(claim, variance=max((2 * sd_y) ** 2, 1e-12), bounds=(ylo, yhi))
-            spec = CVSpec(zeta=np.zeros(1), eps=np.zeros(1), zlo=np.array([-S3]), zhi=np.array([S3]))
+            spec = CVSpec(
+                zeta=np.zeros(1), eps=np.zeros(1), zlo=np.array([-S3]), zhi=np.array([S3])
+            )
             for t in range(args.trials):
                 trng = np.random.default_rng([t, int(rho * 1000)])
                 xs, zs = draw(trng, 20_000, mu, sigma, rho)
                 d, n = run_stream(CVSequentialTest(config, alpha, beta, None), xs)
                 res["bp"].append(n)
-                d, n = run_stream(CVSequentialTest(config, alpha, beta, spec, "both"), xs, zs[:, None])
+                d, n = run_stream(
+                    CVSequentialTest(config, alpha, beta, spec, "both"), xs, zs[:, None]
+                )
                 res["bc"].append(n)
-                d, n = run_stream(CVSequentialTest(config, alpha, beta, spec, "shrink"), xs, zs[:, None])
+                d, n = run_stream(
+                    CVSequentialTest(config, alpha, beta, spec, "shrink"), xs, zs[:, None]
+                )
                 res["bs"].append(n)
                 res["vp"].append(run_framework(xs, plan_vp, seed=t)[1])
                 res["vc"].append(run_framework(xs - c_star * zs, plan_vc, seed=t)[1])
-            print(f"{rho:6.3f} {pred_plain:10.1f} {pred_cv:8.1f} {np.mean(res['bp']):9.1f}"
-                  f" {np.mean(res['bc']):7.1f} {np.mean(res['bs']):10.1f} {np.mean(res['vp']):9.1f} {np.mean(res['vc']):7.1f}")
+            print(
+                f"{rho:6.3f} {pred_plain:10.1f} {pred_cv:8.1f} {np.mean(res['bp']):9.1f}"
+                f" {np.mean(res['bc']):7.1f} {np.mean(res['bs']):10.1f} {np.mean(res['vp']):9.1f} {np.mean(res['vc']):7.1f}"
+            )
 
 
 if __name__ == "__main__":

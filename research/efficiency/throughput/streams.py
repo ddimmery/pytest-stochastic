@@ -37,7 +37,10 @@ def declarations(name):
     prob = PROBLEMS[name]
     r = np.random.default_rng(0)  # as baseline.py
     sd = float(np.std([prob.sample(r) for _ in range(40)]))
-    return {"bounds": plan_for(prob.claim), "var=(2sd)^2": plan_for(prob.claim, variance=(2 * sd) ** 2)}
+    return {
+        "bounds": plan_for(prob.claim),
+        "var=(2sd)^2": plan_for(prob.claim, variance=(2 * sd) ** 2),
+    }
 
 
 def main():
@@ -59,10 +62,21 @@ def main():
                     res = run_single(src, plan)
                     c = res.claims[0]
                     vals = [float(cache[(name, seed, i)][0]) for i in range(c.n)]
-                    rows.append({"seed": seed, "passed": c.passed, "n": c.n, "seq": c.sequential, "values": vals})
+                    rows.append(
+                        {
+                            "seed": seed,
+                            "passed": c.passed,
+                            "n": c.n,
+                            "seq": c.sequential,
+                            "values": vals,
+                        }
+                    )
                 ns = [r["n"] for r in rows]
-                print(f"{name:16} {key:22} n_max={plan.n_max:6d} pass={np.mean([r['passed'] for r in rows]):.2f} "
-                      f"N mean={np.mean(ns):6.1f} med={np.median(ns):5.0f} max={max(ns):4d}", flush=True)
+                print(
+                    f"{name:16} {key:22} n_max={plan.n_max:6d} pass={np.mean([r['passed'] for r in rows]):.2f} "
+                    f"N mean={np.mean(ns):6.1f} med={np.median(ns):5.0f} max={max(ns):4d}",
+                    flush=True,
+                )
                 out[name]["runs"][key] = rows
     (HERE / "results").mkdir(exist_ok=True)
     (HERE / "results" / "streams.json").write_text(json.dumps(out))
