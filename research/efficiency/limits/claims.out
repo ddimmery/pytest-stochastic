@@ -1,0 +1,51 @@
+A. Bounds only: replicates = clean runs needed to rule out a catastrophe rate r,
+   r = (healthy - BAD boundary) / (healthy - worst value); n = ln(1/beta) / -ln(1-r)
+   r            0.01   0.02   0.05    0.1    0.2    0.3    0.5    0.7    0.9
+   beta=0.001    688    342    135     66     31     20     10      6      3
+   beta=0.01     459    228     90     44     21     13      7      4      2
+   beta=0.05     299    149     59     29     14      9      5      3      2
+   beta=0.1      230    114     45     22     11      7      4      2      1
+   Declared variance: the BAD law's mass at x is <= var/(var+d^2) (Cantelli);
+   n = ln(1/beta)/ln(1 + d^2/var).  Sub-Gaussian: n ~ 2 sigma^2 ln(1/beta)/d^2.
+   d/sigma          0.5     1   1.5     2     3     4     6    10
+   var  beta=0.01    21     7     4     3     2     2     2     1
+   subG beta=0.01    18     7     4     3     2     1     1     1
+   var  beta=0.1     11     4     2     2     1     1     1     1
+   subG beta=0.1      9     4     2     2     1     1     1     1
+
+B. moons_mlp (accuracy ~0.948, bounds (0, 1), greater): floor by claim and miss_prob
+   expected  atol  BAD <= b=0.001  b=0.01  b=0.05   b=0.1
+       0.92  0.02    0.88      93      62      41      31
+       0.90  0.03    0.84      58      39      25      20
+       0.90  0.05    0.80      41      28      18      14
+       0.85  0.05    0.75      30      20      13      10
+       0.80  0.10    0.60      16      11       7       6
+       0.70  0.10    0.50      11       8       5       4
+       0.60  0.15    0.30       7       5       3       3
+
+D. Averaging k runs into one sample (runs used = k x samples), moons-like:
+   healthy 0.948, BAD 0.84, bounds (0, 1); with var: run sd 0.032 declared
+   k=1: bounds floor   39 runs, variance floor   2 runs
+   k=2: bounds floor   78 runs, variance floor   4 runs
+   k=4: bounds floor  156 runs, variance floor   8 runs
+   k=8: bounds floor  312 runs, variance floor  16 runs
+
+C. Choice of statistic / bounds on the shared problems (healthy pass, broken fail)
+   statistic                                    claim                      floor           fw        grapa detects r>=
+   linreg: min(dist, 1.0), bounds (0, 1.0)      less 0.02 tol 0.01      124/18    141.9/ 19.4  124.1/ 18.8       0.037
+   linreg: min(dist, 0.5), bounds (0, 0.5)      less 0.02 tol 0.01       61/18     69.5/ 19.4   61.0/ 18.8       0.073
+   linreg: min(dist, 0.2), bounds (0, 0.2)      less 0.02 tol 0.01       23/18     26.0/ 19.4   23.0/ 18.8       0.186
+   linreg: min(dist, 0.1), bounds (0, 0.1)      less 0.02 tol 0.01       10/18     11.1/ 19.4   10.0/ 18.8       0.378
+   linreg: min(dist, 0.05), bounds (0, 0.05)    less 0.02 tol 0.01        3/21      4.0/ 22.2    3.4/ 21.7       0.785
+   linreg: 1{dist > 0.03}                       less 0.1 tol 0.1         13/8      15.0/  9.0   13.0/  9.0       0.300
+   linreg: 1{dist > 0.03}                       less 0.2 tol 0.15         7/12      8.0/ 13.0    7.0/ 12.0       0.500
+   linreg: 1{dist > 0.03}                       less 0.3 tol 0.2          4/16      5.0/ 17.0    4.0/ 16.0       0.700
+   linreg: log10(max(dist, 1e-6)), bounds (-6, 0) less -2.0 tol 0.25       10/107    11.1/115.0    9.8/111.0       0.393
+   moons: accuracy, bounds (0, 1)               grea 0.9 tol 0.03        39/34     44.0/ 37.3   38.8/ 35.9       0.114
+   moons: 1{acc > 0.87}                         grea 0.5 tol 0.2          3/30      3.0/ 46.7    3.0/190.4       0.850
+   moons: 1{acc > 0.87}                         grea 0.7 tol 0.2          4/17      5.0/ 26.1    4.0/150.7       0.700
+   mcmc: clip(est, -4.0, 5.0)                   two- 0.5 tol 0.15        68/157    78.7/174.6   69.0/168.6       0.066
+   mcmc: clip(est, -1.0, 2.0)                   two- 0.5 tol 0.15        21/58     25.0/ 64.9   22.0/ 62.7       0.199
+   mcmc: clip(est, -0.5, 1.5)                   two- 0.5 tol 0.15        14/42     15.9/ 46.5   14.2/ 44.9       0.298
+   mcmc: clip(est, 0.0, 1.0)                    two- 0.5 tol 0.15         6/27      6.6/ 30.1    6.0/ 29.1       0.598
+

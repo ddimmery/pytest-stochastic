@@ -26,7 +26,7 @@ from pathlib import Path
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from problems import PROBLEMS, make_moons  # noqa: E402
+from problems import PROBLEMS, make_moons
 
 # ---------------------------------------------------------------------------
 # Moons

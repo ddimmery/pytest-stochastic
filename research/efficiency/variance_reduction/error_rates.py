@@ -30,7 +30,7 @@ import argparse
 import math
 
 import numpy as np
-from anytime import CVSequentialTest, CVSpec, PredictableBetting, config_from_claim, run_stream
+from anytime import CVSequentialTest, CVSpec, PredictableBetting, config_from_claim
 from common import load_pool, plan_for, run_framework, trial_order
 from pairing import betting_ci
 from vr_problems import VR

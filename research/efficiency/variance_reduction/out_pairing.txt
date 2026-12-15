@@ -1,3 +1,4 @@
+warning: The `UV_NATIVE_TLS` environment variable is deprecated and will be removed in a future release. Use `UV_SYSTEM_CERTS` instead.
 
 ## A. antithetic pairs and RQMC blocks (healthy pools, first 400 seeds)
 problem          pairing                corr var/run ratio
@@ -7,8 +8,8 @@ linreg_sgd       anti_noise_sign       1.000         2.000
 linreg_sgd       anti_reverse_order   -0.018         1.003
 metropolis_mean  anti_prop_sign       -0.880         0.121
 metropolis_mean  anti_uniform          0.406         1.389
-moons_mlp        scrambled Sobol k=16                0.342
-metropolis_mean  scrambled Sobol k=16                0.547
+moons_mlp        scrambled Sobol k=16                0.484
+metropolis_mean  scrambled Sobol k=16                0.658
 
 metropolis_mean, replicate = antithetic pair (2 runs) vs single run
 replicate              variant   verdict replicates    runs      work

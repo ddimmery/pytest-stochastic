@@ -1,0 +1,10 @@
+problem          decl   design        alpha/2 0.99 alpha
+moons_mlp        bounds framework        37.3       36.0
+moons_mlp        var    framework        18.5       18.0
+moons_mlp        var    fw+cantelli      12.2       11.8
+linreg_sgd       bounds framework        19.4       18.8
+linreg_sgd       var    framework         5.3        5.1
+linreg_sgd       var    fw+cantelli       4.0        4.0
+metropolis_mean  bounds framework       174.6      168.7
+metropolis_mean  var    framework        10.3       10.0
+metropolis_mean  var    fw+cantelli       7.5        7.1

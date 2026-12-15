@@ -56,13 +56,13 @@ from pathlib import Path
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "src"))
-from pytest_stochastic.sequential import (  # noqa: E402
+from pytest_stochastic.sequential import (
     _betting_family,
     bad_regions,
     ok_nulls,
     passes_tolerance_rule,
 )
-from pytest_stochastic.types import TestConfig  # noqa: E402
+from pytest_stochastic.types import TestConfig
 
 
 class PredictableBetting:

@@ -108,7 +108,7 @@ def statistic_table(pools):
         rows.append((f"mcmc: clip(est, {lo}, {hi})", "== 0.5 +- 0.15",
                      {**me, "bounds": (lo, hi)}, "metropolis_mean",
                      (lambda p, lo=lo, hi=hi: np.clip(p, lo, hi)), None))
-    for label, claim, prob, f, worst in rows:
+    for label, _text, claim, prob, f, _worst in rows:
         plan = make_plan(claim)
         h = pools[f"{prob}/healthy"] if f is None else f(pools[f"{prob}/healthy"])
         b = pools[f"{prob}/broken"] if f is None else f(pools[f"{prob}/broken"])

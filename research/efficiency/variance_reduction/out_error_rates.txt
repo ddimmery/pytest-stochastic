@@ -7,3 +7,11 @@ warning: The `UV_NATIVE_TLS` environment variable is deprecated and will be remo
 
 ## 2. regression through a cached reference (reused seeds), BAD boundary
   sd(D) = 0.003: P(L > mu_ref) = 0.000; bounds: P(false pass) = 0.000;  variance: P(false pass) = 0.000 (budget beta + delta_ref = 0.1)
+  sd(D) = 0.0: P(L > mu_ref) = 0.000; bounds: P(false pass) = 0.000;  variance: P(false pass) = 0.000 (budget beta + delta_ref = 0.1)
+
+## 3a. invalid control variate (mean known only for the target, not the code)
+  healthy: E Y = 0.500 (E X = 0.500); pass rate 1.00
+  broken: E Y = 0.519 (E X = 1.060); pass rate 1.00
+
+## 3b. residual variance declared from healthy profiling, violated by BAD code
+  P(false pass) = 0.270 (budget 0.1): the guarantee needs the declaration to hold for the bad code too

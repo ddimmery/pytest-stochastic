@@ -2,13 +2,13 @@
 
 Runs the framework and the candidate designs on the scenarios of
 ``benchmarks/sample_counts.py`` (true claims: passing runs) and on the same
-scenarios with the mean moved 2.5 tol into the wrong direction (failing
-runs), plus a "crashes" scenario: training-run accuracy where 2% of runs
-crash to accuracy 0 (mean still 0.93 >= 0.90).  failure_prob = 1e-8,
-miss_prob = 1e-3 (the default).  Mean samples used over 60 seeds; a
-trailing * marks a wrong verdict rate above 0.
+scenarios moved into BAD, mean at expected - 2.5 tol (failing runs), plus a
+"crashes" scenario: training-run accuracy where 2% of runs crash to
+accuracy 0 (mean still 0.93 >= 0.90).  failure_prob = 1e-8, miss_prob =
+1e-3 (the default).  Mean samples used over 60 seeds; a trailing * marks a
+wrong verdict rate above 0.
 
-    uv run python research/efficiency/limits/robustness.py     # ~4 min
+    uv run python research/efficiency/limits/robustness.py     # ~15 min
 """
 
 from __future__ import annotations
@@ -70,8 +70,13 @@ DESIGNS = {
 
 
 def shifted(draw, claim):
+    """The healthy draw moved so that its mean sits at expected - 2.5 tol
+    (inside BAD), then clipped to the bounds.  Clipping can move the mean
+    back: Bernoulli(0.5) ends up at 0.4375, inside the indifference zone,
+    so its "fail" row has mixed verdicts by design."""
     lo, hi = claim.get("bounds", (-math.inf, math.inf))
-    sh = -2.5 * claim["atol"]  # for greater/two-sided: below; ("less" not used here)
+    mean = float(np.mean(draw(np.random.default_rng(0), 400_000)))
+    sh = claim["expected"] - 2.5 * claim["atol"] - mean
     return lambda r, n: np.clip(draw(r, n) + sh, lo, hi)
 
 
