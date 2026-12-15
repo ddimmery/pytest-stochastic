@@ -2,9 +2,9 @@
 
 This end-to-end example shows every major feature of `pytest-stochastic` on a
 realistic task: **verifying that OLS recovers the true slope of a linear
-model**. Along the way you'll see how declaring progressively more distributional
-properties lets the framework select tighter concentration inequalities and
-dramatically reduce the number of repetitions.
+model**. Along the way you'll see how early stopping makes even the weakest
+declaration cheap, and how declaring progressively more distributional
+properties tightens the worst case as well.
 
 ## Setup
 
@@ -76,12 +76,10 @@ The module-level constants (`VARIANCE`, `SUB_GAUSSIAN_PARAM`, `LOWER`, `UPPER`)
 are derived once from the model and reused by the tests below.  Every declared
 property is exact &mdash; no approximations or negligibility arguments needed.
 
-## Step 1 &mdash; Bounds only (Hoeffding)
+## Step 1 &mdash; Bounds only
 
 The most basic declaration: we assert that every return value lies in
 $[\approx\!-2.46,\;\approx\!6.46]$ (which holds exactly by construction).
-The framework selects **Hoeffding's inequality**, which depends only on the
-range $b - a \approx 8.91$.
 
 ```python
 @stochastic_test(
@@ -94,16 +92,32 @@ def test_slope_bounds_only(rng):
     return _ols_slope(rng)
 ```
 
-$$n_{\text{Hoeffding}} = \left\lceil \frac{(b - a)^2 \ln(2/\delta)}{2\,\varepsilon^2} \right\rceil = 75{,}886$$
+A fixed-sample-size test has to size itself from the range $b - a \approx 8.91$
+alone. Hoeffding's inequality gives
 
-Hoeffding treats all bounded random variables equally.  It doesn't know that
-our estimator has small variance &mdash; it budgets for the worst case
-($\text{Var} = (b-a)^2/4 \approx 19.8$).
+$$n_{\text{Hoeffding}} = \left\lceil \frac{(b - a)^2 \ln(2/\delta)}{2\,\varepsilon^2} \right\rceil = 75{,}886,$$
 
-## Step 2 &mdash; Bounds + variance (Bernstein)
+because it must budget for the worst variance a variable with this range can
+have, $(b-a)^2/4 \approx 19.8$ &mdash; nearly 700 times the true variance of our
+estimator. The framework's worst case is in the same league ($n_{\max} =
+73{,}076$, from the Bentkus bound).
 
-Adding the variance $\text{Var}(\hat\beta_1) \approx 0.029$ unlocks
-**Bernstein's inequality**, which combines the range and variance:
+But the test does not run to the worst case. Its evidence process for bounded
+data grows at a rate set by the variance the samples *actually* have, so it
+discovers on its own that the slope estimates are tightly clustered, and stops:
+
+```{ .text .no-copy }
+examples/test_ols_slope.py::test_slope_bounds_only PASSED
+    [sequential, n=172/73076, observed=1.99633]
+```
+
+About 180 samples instead of 75,886 &mdash; a **400&times; reduction** with no
+additional knowledge declared.
+
+## Step 2 &mdash; Bounds + variance
+
+Adding the variance $\text{Var}(\hat\beta_1) \approx 0.029$ tells the framework
+up front what Step 1 had to learn from the data:
 
 ```python
 @stochastic_test(
@@ -117,15 +131,25 @@ def test_slope_bounds_and_variance(rng):
     return _ols_slope(rng)
 ```
 
-$$n_{\text{Bernstein}} = \left\lceil \frac{2\sigma^2 \ln(2/\delta)}{\varepsilon^2} + \frac{2(b-a)\ln(2/\delta)}{3\varepsilon} \right\rceil = 1{,}245$$
+The worst case collapses from 73,076 to 153 samples. Several bounds can use a
+variance; the framework evaluates all of them and takes the cheapest:
 
-Because the true variance ($\approx 0.029$) is much smaller than the worst-case
-variance implied by the range ($\approx 19.8$), Bernstein is **61&times;
-tighter** than Hoeffding.  (Median-of-means is also applicable with just the
-variance, but needs $n = 1{,}836$ here &mdash; the framework evaluates both and
-picks the cheaper one.)
+| Fixed-$n$ bound | Samples |
+|---|--:|
+| Median-of-means | 1,836 |
+| Bernstein | 1,245 |
+| Catoni | 148 |
 
-## Step 3 &mdash; Sub-Gaussian parameter (Sub-Gaussian)
+Bernstein pays a range-dependent term $2(b-a)\ln(2/\delta)/(3\varepsilon)$ that
+dominates here because the range is so wide; Catoni's M-estimator depends on
+the variance alone. With early stopping the typical run is shorter still:
+
+```{ .text .no-copy }
+examples/test_ols_slope.py::test_slope_bounds_and_variance PASSED
+    [sequential, n=20/153, observed=1.99198]
+```
+
+## Step 3 &mdash; Sub-Gaussian parameter
 
 Because a truncated Gaussian inherits the sub-Gaussian property of its parent,
 the OLS slope is sub-Gaussian with parameter $\sigma / \sqrt{S_{XX}}$.  This is
@@ -145,54 +169,38 @@ def test_slope_sub_gaussian(rng):
 
 $$n_{\text{Sub-Gaussian}} = \left\lceil \frac{2\sigma_{\text{sg}}^2 \ln(2/\delta)}{\varepsilon^2} \right\rceil = 113$$
 
-The sub-Gaussian bound drops the second-order range term entirely, giving
-another **11&times; reduction** over Bernstein.
+```{ .text .no-copy }
+examples/test_ols_slope.py::test_slope_sub_gaussian PASSED
+    [sequential, n=14/117, observed=1.99432]
+```
 
-## Running it
+## Summary
 
 ```bash
 pytest examples/test_ols_slope.py -v
 ```
 
-```{ .text .no-copy }
-examples/test_ols_slope.py::test_slope_bounds_only PASSED
-    [hoeffding, n=75886, observed=1.99987, maurer_pontil_effective_n=7619]
-examples/test_ols_slope.py::test_slope_bounds_and_variance PASSED
-    [bernstein, n=1245, observed=1.99108]
-examples/test_ols_slope.py::test_slope_sub_gaussian PASSED
-    [sub_gaussian, n=113, observed=2.00103]
-```
+| Declared Properties | Fixed $n$, classical | Worst case $n_{\max}$ | Typical samples used |
+|---|--:|--:|--:|
+| `bounds` | 75,886 (Hoeffding) | 73,076 | ~180 |
+| `bounds` + `variance` | 1,245 (Bernstein) | 153 | ~23 |
+| `sub_gaussian_param` | 113 (sub-Gaussian) | 117 | ~16 |
 
 All three tests verify the same property &mdash; that $\hat\beta_1$ concentrates
-around $2.0$ &mdash; but the sample counts range from **75,886 down to 113**: a
-**672&times; reduction** from knowing nothing beyond bounds to knowing the exact
-sub-Gaussian parameter.
+around $2.0$ &mdash; with the same flakiness budget ($\delta = 10^{-8}$, i.e.
+less than one false failure in 100 million runs) and a false-pass probability of
+at most $10^{-3}$ for a slope that is off by $0.2$.
 
-!!! tip "Maurer-Pontil: a free upgrade"
+Two lessons:
 
-    Notice the `maurer_pontil_effective_n=7619` on the first test.  The
-    framework always runs the full $n$ required by the selected bound, but when
-    bounds are declared it checks the **Maurer-Pontil empirical Bernstein
-    bound** post-hoc.  Here it found that roughly 7,600 of the 75,886 samples
-    would have sufficed &mdash; the estimator's empirical variance was small
-    enough to tighten the bound at no extra cost.  The number is informational
-    only (it never affects pass/fail), and it accounts for a union bound over
-    all the prefix lengths scanned.
+- **Early stopping does most of the work.** Even with nothing but bounds
+  declared, the test stops within a few hundred samples, because the evidence
+  adapts to the data.
+- **Declarations tighten the worst case**, which matters when a test might land
+  in the indifference zone, and they speed up the typical case further when the
+  declared property is much stronger than what bounds imply.
 
-## Summary
-
-| Declared Properties | Bound Selected | Repetitions ($n$) | Reduction |
-|---|---|--:|--:|
-| `bounds` | Hoeffding | 75,886 | &mdash; |
-| `bounds` + `variance` | Bernstein | 1,245 | 61&times; |
-| `sub_gaussian_param` | Sub-Gaussian | 113 | 672&times; |
-
-The pattern is general: **the more you know about your test statistic's
-distribution, the fewer repetitions the framework needs** to guarantee the same
-flakiness budget ($\delta = 10^{-8}$, i.e. less than one false failure in
-100 million runs).
-
-In practice, you might not know the sub-Gaussian parameter exactly.  That's
-where [Tune Mode](tune-mode.md) comes in &mdash; run `pytest --stochastic-tune`
-to empirically discover the variance and automatically unlock Bernstein's
-inequality without manual derivation.
+The sample counts of the last column vary a little from run to run, since
+stopping depends on the data; the worst case never changes. To see how the
+counts respond to `miss_prob` and the tolerance, read
+[Early Stopping](sequential.md).

@@ -2,11 +2,34 @@
 
 from __future__ import annotations
 
+import math
+
 from .types import (
     InvalidPropertyError,
     InvalidToleranceError,
     TestConfig,
 )
+
+#: Default cap on the false-pass probability: unless told otherwise, a test
+#: uses ``miss_prob = max(failure_prob, DEFAULT_MISS_PROB)``.
+DEFAULT_MISS_PROB = 1e-3
+
+
+def resolve_miss_prob(failure_prob: float, miss_prob: float | None) -> float:
+    """Return the effective false-pass budget.
+
+    A false failure costs developer time on *every* run of a healthy test
+    suite, so its budget (``failure_prob``) is typically tiny.  A false pass
+    only matters when the code is actually broken, and a broken build gets
+    another chance to be caught on each subsequent run -- demanding the same
+    1e-8 for it would multiply the cost of every passing test for no
+    practical benefit.  The default therefore floors the false-pass budget
+    at ``DEFAULT_MISS_PROB`` while never making it stricter than the
+    false-failure budget the user asked for.
+    """
+    if miss_prob is None:
+        return max(failure_prob, DEFAULT_MISS_PROB)
+    return miss_prob
 
 
 def compute_tolerance(
@@ -18,6 +41,10 @@ def compute_tolerance(
 
     Raises :class:`InvalidToleranceError` when the inputs are invalid.
     """
+    if not math.isfinite(expected):
+        raise InvalidToleranceError(f"expected must be finite, got {expected}")
+    if not (math.isfinite(atol) and math.isfinite(rtol)):
+        raise InvalidToleranceError(f"atol and rtol must be finite, got atol={atol}, rtol={rtol}")
     if atol < 0:
         raise InvalidToleranceError(f"atol must be non-negative, got {atol}")
     if rtol < 0:
@@ -43,15 +70,19 @@ def validate_and_build_config(
     symmetric: bool = False,
     moment_bound: tuple[float, float] | None = None,
     side: str = "two-sided",
+    miss_prob: float | None = None,
 ) -> TestConfig:
     """Validate all decorator parameters and return a :class:`TestConfig`."""
 
     # --- tolerance ---
     tol = compute_tolerance(expected, atol, rtol)
 
-    # --- failure_prob ---
+    # --- failure_prob / miss_prob ---
     if not (0 < failure_prob < 1):
         raise InvalidPropertyError(f"failure_prob must be in (0, 1), got {failure_prob}")
+    if miss_prob is not None and not (0 < miss_prob < 1):
+        raise InvalidPropertyError(f"miss_prob must be in (0, 1), got {miss_prob}")
+    miss_prob = resolve_miss_prob(failure_prob, miss_prob)
 
     # --- side ---
     valid_sides = {"two-sided", "greater", "less"}
@@ -63,17 +94,25 @@ def validate_and_build_config(
         if len(bounds) != 2:
             raise InvalidPropertyError("bounds must be a 2-tuple (a, b)")
         a, b = bounds
+        if not (math.isfinite(a) and math.isfinite(b)):
+            raise InvalidPropertyError(f"bounds must be finite, got ({a}, {b})")
         if a >= b:
             raise InvalidPropertyError(f"bounds must satisfy a < b, got ({a}, {b})")
+        if not a <= expected <= b:
+            raise InvalidPropertyError(
+                f"expected={expected} lies outside the declared bounds=({a}, {b}): "
+                "no distribution on that range has this mean, so the declarations "
+                "contradict each other"
+            )
 
     # --- variance ---
-    if variance is not None and variance <= 0:
-        raise InvalidPropertyError(f"variance must be positive, got {variance}")
+    if variance is not None and not (0 < variance < math.inf):
+        raise InvalidPropertyError(f"variance must be positive and finite, got {variance}")
 
     # --- sub_gaussian_param ---
-    if sub_gaussian_param is not None and sub_gaussian_param <= 0:
+    if sub_gaussian_param is not None and not (0 < sub_gaussian_param < math.inf):
         raise InvalidPropertyError(
-            f"sub_gaussian_param must be positive, got {sub_gaussian_param}"
+            f"sub_gaussian_param must be positive and finite, got {sub_gaussian_param}"
         )
 
     # --- moment_bound ---
@@ -83,8 +122,10 @@ def validate_and_build_config(
         p, m = moment_bound
         if p <= 1:
             raise InvalidPropertyError(f"moment_bound p must be > 1, got {p}")
-        if m <= 0:
-            raise InvalidPropertyError(f"moment_bound M must be positive, got {m}")
+        if not (0 < m < math.inf):
+            raise InvalidPropertyError(f"moment_bound M must be positive and finite, got {m}")
+        if not math.isfinite(p):
+            raise InvalidPropertyError(f"moment_bound p must be finite, got {p}")
 
     # --- at least one property ---
     has_property = any(
@@ -123,4 +164,5 @@ def validate_and_build_config(
         sub_gaussian_param=sub_gaussian_param,
         symmetric=symmetric,
         moment_bound=moment_bound,
+        miss_prob=miss_prob,
     )

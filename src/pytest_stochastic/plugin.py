@@ -6,7 +6,9 @@ Registers the plugin hooks so that functions decorated with
 
 from __future__ import annotations
 
+import functools
 import hashlib
+import inspect
 from pathlib import Path
 
 import numpy as np
@@ -78,7 +80,17 @@ def pytest_runtest_call(item: pytest.Item) -> None:
     # function object, not the nodeid) can match exactly.
     test_key = f"{original_fn.__module__}.{original_fn.__qualname__}"
     config = getattr(obj, STOCHASTIC_TEST_MARKER)
-    result = tune_test(original_fn, test_key, n_tune=n_tune, bounds=config.bounds)
+    # Profile the function exactly as the test would call it: bound to its
+    # instance (for test methods) and with the fixtures pytest resolved.
+    instance = getattr(obj, "__self__", None)
+    bound_fn = original_fn if instance is None else original_fn.__get__(instance)
+    fixtures = {
+        name: item.funcargs[name]
+        for name in inspect.signature(obj).parameters
+        if name in item.funcargs
+    }
+    sampler = functools.partial(bound_fn, **fixtures)
+    result = tune_test(sampler, test_key, n_tune=n_tune, bounds=config.bounds)
     _tune_results.append(result)
 
     # Report the result
@@ -147,10 +159,8 @@ def pytest_runtest_makereport(
         return
 
     if result is not None:
-        # Build a concise summary: [bound_name, n=..., observed=...]
-        mp_n = getattr(result, "maurer_pontil_effective_n", None)
-        mp_suffix = f", maurer_pontil_effective_n={mp_n}" if mp_n is not None else ""
-        detail = f" [{result.bound_name}, n={result.n}, observed={result.estimate:.6g}{mp_suffix}]"
+        # Concise summary: [method, n=..., observed=...]
+        detail = f" {result.detail}"
         failure_message = result.message
     elif dist_result is not None:
         detail = f" {dist_result['detail']}"

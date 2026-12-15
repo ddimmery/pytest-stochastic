@@ -50,6 +50,7 @@ markdown_extensions:
   - pymdownx.arithmatex:
       generic: true
   - attr_list
+  - footnotes
   - md_in_html
   - toc:
       permalink: true
@@ -74,6 +75,8 @@ nav:
   - User Guide:
       - Worked Example: guide/example.md
       - "@stochastic_test": guide/stochastic-test.md
+      - Early Stopping: guide/sequential.md
+      - Testing ML Training: guide/ml-training.md
       - "@distributional_test": guide/distributional-test.md
       - RNG & Reproducibility: guide/rng.md
       - Tune Mode: guide/tune-mode.md

@@ -1,15 +1,27 @@
 """Concentration inequality registry.
 
-Each bound computes the minimum number of samples *n* required to guarantee
-that the chosen estimator is within *tol* of the true mean with probability at
-least 1 - *failure_prob*, given the user's declared distributional properties.
+Each bound computes the number of samples *n* at which the fixed-sample-size
+rule "pass iff the estimate is within *tol* of *expected*" honours both
+error guarantees:
+
+* a **false failure** (the mean satisfies the claim, yet the test fails) has
+  probability at most ``failure_prob``, and
+* a **false pass** (the mean is off by at least ``2 tol``, yet the test
+  passes) has probability at most ``miss_prob``.
+
+Both reduce to tail events of the estimator.  For translation-invariant
+bounds (Hoeffding, Bernstein, sub-Gaussian, median-of-means, Catoni) every
+such event is "the estimator deviates from the true mean by ``tol`` in one
+direction", so a single per-tail budget settles *n*.  Bounds that exploit
+where the mean sits inside the declared range (Chernoff-KL, Bentkus, the
+symmetric bound) evaluate each event at its own mean.
 """
 
 from __future__ import annotations
 
 import math
 
-from scipy import stats as sp_stats
+from scipy import special as sp_special
 
 from .types import BoundStrategy, EstimatorType, InvalidPropertyError
 
@@ -26,18 +38,59 @@ def _supports_two_sided_only(side: str) -> bool:
     return side == "two-sided"
 
 
-def _supports_one_sided_only(side: str) -> bool:
-    return side in {"greater", "less"}
+def _log_inv_delta(failure_prob: float, side: str, miss_prob: float | None = None) -> float:
+    """Return ``ln(1 / tail)`` for the per-tail error budget.
 
-
-def _log_inv_delta(failure_prob: float, side: str) -> float:
-    """Return ``ln(k / δ)`` where *k* = 2 for two-sided and 1 for one-sided.
-
-    Two-sided tests need a union bound over both tails (factor of 2).
-    One-sided tests spend the full failure budget on a single tail.
+    A two-sided test can fail falsely through either tail, so the
+    false-failure budget is split in two (``ln(2 / δ)``); a one-sided test
+    spends it on a single tail (``ln(1 / δ)``).  A false pass always goes
+    through one tail, so *miss_prob* (when given) applies undivided, and the
+    binding budget is the smaller of the two.
     """
     k = 2 if side == "two-sided" else 1
-    return math.log(k / failure_prob)
+    tail = failure_prob / k
+    if miss_prob is not None:
+        tail = min(tail, miss_prob)
+    return math.log(1.0 / tail)
+
+
+def _log_term(failure_prob: float, props: dict[str, object]) -> float:
+    side = str(props.get("side", "two-sided"))
+    miss = props.get("miss_prob")
+    return _log_inv_delta(failure_prob, side, None if miss is None else float(miss))  # type: ignore[arg-type]
+
+
+# ---------------------------------------------------------------------------
+# Moment helpers shared with the runtime estimators and e-processes
+# ---------------------------------------------------------------------------
+
+
+def second_moment_bound(props: dict[str, object]) -> float | None:
+    """Smallest bound on ``E|X - mu|^2`` implied by the declared properties.
+
+    Sources: ``variance``, ``variance_tuned``, and ``moment_bound=(p, M)``
+    with ``p >= 2`` (by Lyapunov's inequality ``E|X - mu|^2 <= M^(2/p)``).
+    """
+    candidates: list[float] = []
+    for key in ("variance", "variance_tuned"):
+        value = props.get(key)
+        if value is not None:
+            candidates.append(float(value))  # type: ignore[arg-type]
+    moment = props.get("moment_bound")
+    if moment is not None:
+        p, m = (float(v) for v in moment)  # type: ignore[union-attr]
+        if p >= 2.0:
+            candidates.append(m ** (2.0 / p))
+    return min(candidates) if candidates else None
+
+
+def low_moment_bound(props: dict[str, object]) -> tuple[float, float] | None:
+    """Return ``(p, M)`` when a moment bound with ``1 < p < 2`` is declared."""
+    moment = props.get("moment_bound")
+    if moment is None:
+        return None
+    p, m = (float(v) for v in moment)  # type: ignore[union-attr]
+    return (p, m) if p < 2.0 else None
 
 
 # ---------------------------------------------------------------------------
@@ -45,41 +98,46 @@ def _log_inv_delta(failure_prob: float, side: str) -> float:
 # ---------------------------------------------------------------------------
 
 
-def _mom_num_blocks(failure_prob: float, side: str) -> int:
-    """Number of median-of-means blocks: k = ceil(8 ln(k_side/delta)).
+def _mom_num_blocks(failure_prob: float, side: str, miss_prob: float | None = None) -> int:
+    """Number of median-of-means blocks: k = ceil(8 ln(1/tail)).
 
     Each block fails (deviates by more than epsilon) with probability at most
     1/4 by Chebyshev, so the median fails only if at least k/2 blocks fail;
     by Hoeffding on the Bernoulli(1/4) failure indicators,
-    P(Bin(k, 1/4) >= k/2) <= exp(-2 k (1/4)^2) = exp(-k/8) <= delta.
-    (The two-sided union factor inside the log is conservative: both tail
-    events are contained in the single "half the blocks deviate" event.)
+    P(Bin(k, 1/4) >= k/2) <= exp(-2 k (1/4)^2) = exp(-k/8) <= tail.
     """
-    return math.ceil(8 * _log_inv_delta(failure_prob, side))
+    return math.ceil(8 * _log_inv_delta(failure_prob, side, miss_prob))
+
+
+def _mom_blocks_from_log(log_term: float) -> int:
+    return math.ceil(8 * log_term)
 
 
 def _median_of_means_n(tol: float, failure_prob: float, **props: object) -> int:
-    """k = ceil(8 ln(k_side/delta)) blocks of size ceil(4 sigma^2 / epsilon^2).
+    """k = ceil(8 ln(1/tail)) blocks of size ceil(4 sigma^2 / epsilon^2).
 
     Block size 4 sigma^2 / eps^2 makes the per-block Chebyshev failure
     probability at most 1/4, which the median argument requires (block size
     2 sigma^2 / eps^2 would give 1/2 and yield no guarantee at all).
     """
     variance = float(props["variance"])  # type: ignore[arg-type]
-    side = str(props.get("side", "two-sided"))
-    k = _mom_num_blocks(failure_prob, side)
+    k = _mom_blocks_from_log(_log_term(failure_prob, props))
     block_size = math.ceil(4 * variance / tol**2)
     return k * block_size
 
 
-def _catoni_n(tol: float, failure_prob: float, **props: object) -> int:
-    """Sample size under a central-moment bound E|X - mu|^p <= M, p in (1, 2].
+def catoni_design(
+    tol: float, log_term: float, props: dict[str, object]
+) -> tuple[int, float, float]:
+    """Choose the heavy-tail design: returns ``(n, p, M)``.
 
-    p = 2 (finite variance, M = sigma^2): Catoni's M-estimator (Catoni 2012,
-    Ann. IHP 48(4)) achieves |mu_hat - mu| <= eps with probability
-    >= 1 - delta once
+    Two constructions are available and the cheaper applicable one wins:
 
-        n = ceil(2 ln(k_side/delta) (M/eps^2 + 1)).
+    p = 2 (finite variance, ``M >= sigma^2``): Catoni's M-estimator (Catoni
+    2012, Ann. IHP 48(4)) achieves ``|mu_hat - mu| < eps`` with probability
+    ``>= 1 - tail`` per side once
+
+        n = ceil(2 ln(1/tail) (M / eps^2 + 1)).
 
     The "+1" is the finite-n correction: the Chernoff argument evaluates
     E(X - m)^2 = sigma^2 + eps^2 at the test points m = mu +/- eps.
@@ -88,127 +146,249 @@ def _catoni_n(tol: float, failure_prob: float, **props: object) -> int:
     via the von Bahr-Esseen inequality (1965), E|sum (X_i - mu)|^p <= 2 n M,
     so a block of size B satisfies P(|block mean - mu| >= eps)
     <= 2 M / (B^(p-1) eps^p) <= 1/4 once B = ceil((8 M / eps^p)^(1/(p-1)));
-    k = ceil(8 ln(k_side/delta)) blocks then give failure <= delta (cf.
-    Bubeck, Cesa-Bianchi & Lugosi 2013, "Bandits with heavy tail").
+    k = ceil(8 ln(1/tail)) blocks then give failure <= tail (cf. Bubeck,
+    Cesa-Bianchi & Lugosi 2013, "Bandits with heavy tail").
+
+    The runtime estimator calls this same function, so the estimator always
+    matches the construction the sample size was computed for.
     """
-    p, m = props["moment_bound"]  # type: ignore[index]
-    p = float(p)
-    m = float(m)
-    side = str(props.get("side", "two-sided"))
-    if p == 2.0:
-        return math.ceil(2 * _log_inv_delta(failure_prob, side) * (m / tol**2 + 1))
-    block_size = math.ceil((8 * m / tol**p) ** (1 / (p - 1)))
-    return _mom_num_blocks(failure_prob, side) * block_size
+    candidates: list[tuple[int, float, float]] = []
+    variance = second_moment_bound(props)
+    if variance is not None:
+        candidates.append((math.ceil(2 * log_term * (variance / tol**2 + 1)), 2.0, variance))
+    low = low_moment_bound(props)
+    if low is not None:
+        p, m = low
+        block_size = math.ceil((8 * m / tol**p) ** (1 / (p - 1)))
+        candidates.append((_mom_blocks_from_log(log_term) * block_size, p, m))
+    if not candidates:  # pragma: no cover - guarded by the registry
+        raise InvalidPropertyError("The catoni bound requires variance or moment_bound")
+    # Smallest n first; on ties prefer the M-estimator (p = 2).
+    return min(candidates, key=lambda c: (c[0], -c[1]))
+
+
+def _catoni_n(tol: float, failure_prob: float, **props: object) -> int:
+    """Sample size under a central-moment bound; see :func:`catoni_design`."""
+    return catoni_design(tol, _log_term(failure_prob, props), props)[0]
 
 
 def _hoeffding_n(tol: float, failure_prob: float, **props: object) -> int:
-    """n = ceil((b - a)^2 * ln(k_side/delta) / (2 * epsilon^2))."""
+    """n = ceil((b - a)^2 * ln(1/tail) / (2 * epsilon^2))."""
     a, b = props["bounds"]  # type: ignore[index]
     a, b = float(a), float(b)
-    side = str(props.get("side", "two-sided"))
-    return math.ceil((b - a) ** 2 * _log_inv_delta(failure_prob, side) / (2 * tol**2))
+    return math.ceil((b - a) ** 2 * _log_term(failure_prob, props) / (2 * tol**2))
+
+
+def _symmetric_half_width(mean: float, a: float, b: float) -> float:
+    """ess sup |X - mean| for a distribution on [a, b] symmetric about *mean*."""
+    return min(b - mean, mean - a)
 
 
 def _anderson_n(tol: float, failure_prob: float, **props: object) -> int:
     """Hoeffding on the reduced support of a symmetric distribution.
 
-    Under the null hypothesis the mean is *expected*.  A distribution
-    symmetric about its mean mu with support in [a, b] actually has
-    ess sup |X - mu| <= w := min(b - mu, mu - a): any mass at mu + d with
-    d > min(b - mu, mu - a) would require matching mass at mu - d outside
-    [a, b].  Hoeffding therefore applies with range 2w:
+    A distribution symmetric about its mean mu with support in [a, b]
+    actually has ess sup |X - mu| <= w(mu) := min(b - mu, mu - a): any mass
+    at mu + d with d > w(mu) would require matching mass at mu - d outside
+    [a, b].  Hoeffding therefore applies with range 2 w(mu):
 
-        n = ceil((2w)^2 ln(2/delta) / (2 eps^2)) = ceil(2 w^2 ln(2/delta) / eps^2).
+        n >= 2 w(mu)^2 ln(1/tail) / eps^2.
+
+    Under the claim (mu = expected) the relevant width is w(expected).  For
+    the false-pass guarantee the mean sits at ``expected +/- 2 tol`` or
+    beyond, where the reduced support can be *wider*; the worst case is at
+    the boundary itself (w(mu) / (|mu - expected| - tol) decreases as mu
+    moves further out), so n is taken as the maximum over the claim and
+    every feasible boundary.
 
     Strictly better than Hoeffding when *expected* is off-center in [a, b];
     identical when centered.
     """
     a, b = props["bounds"]  # type: ignore[index]
     a, b = float(a), float(b)
+    if props.get("expected") is None:
+        return _hoeffding_n(tol, failure_prob, **props)
     expected = float(props["expected"])  # type: ignore[arg-type]
-    w = min(b - expected, expected - a)
+    w = _symmetric_half_width(expected, a, b)
     if w <= 0:
         raise InvalidPropertyError(
             "The symmetric (anderson) bound requires a < expected < b, got "
             f"expected={expected} with bounds=({a}, {b})"
         )
-    return math.ceil(2 * w**2 * math.log(2 / failure_prob) / tol**2)
+    for boundary in (expected - 2 * tol, expected + 2 * tol):
+        if a < boundary < b:
+            w = max(w, _symmetric_half_width(boundary, a, b))
+    return math.ceil(2 * w**2 * _log_term(failure_prob, props) / tol**2)
 
 
-def _maurer_pontil_n(tol: float, failure_prob: float, **props: object) -> int:
-    """Conservative pre-allocation using worst-case variance (b-a)^2/4.
+# -- Bounds that use where the mean sits inside [a, b] ----------------------
 
-    At runtime the framework checks whether the empirical Maurer-Pontil bound
-    is tighter than Hoeffding.  For pre-allocation we fall back to Hoeffding's
-    n so that Maurer-Pontil never *increases* the sample count.
+#: Relative slack for snapping a rescaled mean onto 0 or 1.
+_UNIT_SNAP = 1e-12
+
+
+def _unit_tail_events(tol: float, props: dict[str, object]) -> list[tuple[float, float]]:
+    """Tail events the fixed-n rule must control, on the unit interval.
+
+    Samples are rescaled to [0, 1].  Each returned ``(p, t)`` stands for the
+    upper-tail event ``sample mean >= p + t`` for a distribution with mean
+    ``p`` (lower-tail events are mirrored through ``x -> 1 - x``); the rule
+    is sound once every event has probability at most the per-tail budget.
+
+    With mu0 the expected value and eps the tolerance:
+
+    * claim true, two-sided / less: mean mu0, estimate >= mu0 + eps;
+    * claim true, two-sided / greater: mean mu0, estimate <= mu0 - eps;
+    * mean >= mu0 + 2 eps (two-sided / less): estimate <= mu0 + eps;
+    * mean <= mu0 - 2 eps (two-sided / greater): estimate >= mu0 - eps.
+
+    For composite hypotheses the boundary mean is the worst case, because
+    both the KL exponent and the binomial tail are monotone in the mean.
+    Events that cannot occur on [0, 1] are dropped.
     """
-    # Pre-allocation is identical to Hoeffding; the benefit is post-hoc.
-    return _hoeffding_n(tol, failure_prob, **props)
+    a, b = props["bounds"]  # type: ignore[index]
+    a, b = float(a), float(b)
+    side = str(props.get("side", "two-sided"))
+    t = tol / (b - a)
+    expected = props["expected"]
+    p0 = (float(expected) - a) / (b - a)  # type: ignore[arg-type]
+
+    def snap(p: float) -> float:
+        if abs(p) <= _UNIT_SNAP:
+            return 0.0
+        if abs(p - 1.0) <= _UNIT_SNAP:
+            return 1.0
+        return p
+
+    p0 = snap(p0)
+    if not 0.0 <= p0 <= 1.0:
+        raise InvalidPropertyError(
+            f"expected={expected} lies outside the declared bounds=({a}, {b})"
+        )
+
+    upper_means: list[float] = []  # means whose upper tail matters
+    lower_means: list[float] = []  # means whose lower tail matters
+    if side in ("two-sided", "less"):
+        upper_means.append(p0)
+        hi = snap(p0 + 2 * t)
+        if hi <= 1.0:
+            lower_means.append(hi)
+    if side in ("two-sided", "greater"):
+        lower_means.append(p0)
+        lo = snap(p0 - 2 * t)
+        if lo >= 0.0:
+            upper_means.append(lo)
+
+    events = [(p, t) for p in upper_means] + [(1.0 - p, t) for p in lower_means]
+    # p == 0 means the samples are constant (no deviation possible), and
+    # p + t > 1 asks for a sample mean beyond the support.
+    return [(p, t) for p, t in events if p > 0.0 and p + t <= 1.0 + _UNIT_SNAP]
+
+
+def _bernoulli_kl(q: float, p: float) -> float:
+    """KL(Bernoulli(q) || Bernoulli(p)) for 0 < p < q <= 1."""
+    q = min(q, 1.0)
+    if q >= 1.0:
+        return -math.log(p)
+    return q * math.log(q / p) + (1.0 - q) * math.log((1.0 - q) / (1.0 - p))
+
+
+def _chernoff_kl_n(tol: float, failure_prob: float, **props: object) -> int:
+    """Chernoff-Hoeffding bound in its tight relative-entropy form.
+
+    Hoeffding (1963, Thm 1): for independent samples in [0, 1] with mean p,
+
+        P(sample mean >= p + t) <= exp(-n KL(p + t || p)),
+
+    where KL is the Bernoulli relative entropy.  Since KL(p + t || p) >= 2 t^2
+    this never needs more samples than the familiar Hoeffding bound, and it
+    needs far fewer when the mean is close to the edge of the range (e.g. an
+    accuracy near 1 or an error rate near 0).
+
+    The exponent depends on the mean, so the bound needs the ``expected``
+    value; without one it reduces to plain Hoeffding.
+    """
+    if props.get("expected") is None:
+        return _hoeffding_n(tol, failure_prob, **props)
+    log_term = _log_term(failure_prob, props)
+    n = 1
+    for p, t in _unit_tail_events(tol, props):
+        n = max(n, math.ceil(log_term / _bernoulli_kl(p + t, p)))
+    return n
+
+
+#: Bentkus (2004) constant.  Theorem 1.1 holds with e^2/2 under a variance
+#: condition; for [0, 1]-valued summands the sharper constant e is commonly
+#: quoted.  The larger value is used so that either statement suffices.
+_BENTKUS_C = math.e**2 / 2
+
+
+def _binomial_upper_tail(k: int, n: int, p: float) -> float:
+    """P(Bin(n, p) >= k)."""
+    if k <= 0:
+        return 1.0
+    if k > n:
+        return 0.0
+    return float(sp_special.bdtrc(k - 1, n, p))
 
 
 def _bentkus_n(tol: float, failure_prob: float, **props: object) -> int:
     """Numerically invert the Bentkus binomial tail bound.
 
-    Bentkus (2004, Ann. Probab. 32(2), Thm 1.1): for independent summands
-    bounded in [a, b], P(S_n/n - mu >= tol) <= (e^2/2) P°(Bin(n, q) >= x)
-    where P° is the least log-concave majorant of the binomial tail and the
-    worst case over the unknown mean is q = 1/2.  Since P° interpolates the
-    discrete tail, P°(x) <= P(Bin >= floor(x)); we therefore evaluate the
-    tail at floor(n p*) to stay on the conservative side.
+    Bentkus (2004, Ann. Probab. 32(2)): for independent summands in [0, 1]
+    with mean p, P(S_n >= x) <= c P°(Bin(n, p) >= x), where P° is the
+    log-concave interpolation of the binomial survival function.  Since P°
+    is non-increasing, P°(x) <= P(Bin >= floor(x)); the tail is therefore
+    evaluated at floor(n (p + t)) to stay on the conservative side.
 
-    This bound is registered one-sided only, so the full failure budget goes
-    to the single tail being tested.
+    The binomial comparison is made at the mean each tail event actually has
+    (see :func:`_unit_tail_events`), which is what makes the bound sharp for
+    means near the edge of the range.  It therefore needs the ``expected``
+    value; without one it reduces to plain Hoeffding.
     """
-    a, b = props["bounds"]  # type: ignore[index]
-    a, b = float(a), float(b)
-    range_width = b - a
+    if props.get("expected") is None:
+        return _hoeffding_n(tol, failure_prob, **props)
+    events = _unit_tail_events(tol, props)
+    if not events:
+        return 1
+    budget = math.exp(-_log_term(failure_prob, props))
 
-    # Bentkus (2004) constant
-    c_bentkus = math.e**2 / 2
-    delta = failure_prob
+    def holds(n: int) -> bool:
+        return all(
+            _BENTKUS_C * _binomial_upper_tail(math.floor(n * (p + t) - 1e-9), n, p) <= budget
+            for p, t in events
+        )
 
-    def _bentkus_holds(n: int) -> bool:
-        # P(S_n/n - mu >= tol) <= c * P(Bin(n, 1/2) >= floor(n p*))
-        p_star = tol / range_width + 0.5
-        p_star = min(max(p_star, 0.0), 1.0)
-        k_star = math.floor(n * p_star)
-        if k_star > n:
-            return True
-        binom_tail = float(sp_stats.binom.sf(k_star - 1, n, 0.5))
-        return c_bentkus * binom_tail <= delta
-
-    # Establish a verified upper bracket by doubling (the Hoeffding n is not
-    # guaranteed to satisfy the predicate because of the e^2/2 constant).
-    hi = 2
-    while not _bentkus_holds(hi):
+    # Establish a verified upper bracket by doubling ...
+    hi = 1
+    while not holds(hi):
         hi *= 2
         if hi > 2**40:  # pragma: no cover - unreachable for valid inputs
             raise OverflowError("Bentkus bound inversion failed to bracket")
 
-    # Bisect for the smallest n where the bound holds ...
-    lo = 1
+    # ... bisect for the smallest n where the bound holds ...
+    lo = max(1, hi // 2)
     while lo < hi:
         mid = (lo + hi) // 2
-        if _bentkus_holds(mid):
+        if holds(mid):
             hi = mid
         else:
             lo = mid + 1
 
     # ... and guard against non-monotonicity of the discrete tail (parity
-    # effects of the ceiling): soundness only requires the bound to hold at
+    # effects of the floor): soundness only requires the bound to hold at
     # the n actually used.
-    while not _bentkus_holds(lo):
+    while not holds(lo):
         lo += 1
     return lo
 
 
 def _bernstein_n(tol: float, failure_prob: float, **props: object) -> int:
-    """n = ceil(2 sigma^2 ln(k_side/delta) / eps^2 + 2(b-a) ln(k_side/delta) / (3 eps))."""
+    """n = ceil(2 sigma^2 ln(1/tail) / eps^2 + 2(b-a) ln(1/tail) / (3 eps))."""
     a, b = props["bounds"]  # type: ignore[index]
     a, b = float(a), float(b)
     variance = float(props["variance"])  # type: ignore[arg-type]
-    side = str(props.get("side", "two-sided"))
-    log_term = _log_inv_delta(failure_prob, side)
+    log_term = _log_term(failure_prob, props)
     return math.ceil(2 * variance * log_term / tol**2 + 2 * (b - a) * log_term / (3 * tol))
 
 
@@ -221,16 +401,14 @@ def _bernstein_tuned_n(tol: float, failure_prob: float, **props: object) -> int:
     a, b = props["bounds"]  # type: ignore[index]
     a, b = float(a), float(b)
     variance = float(props["variance_tuned"])  # type: ignore[arg-type]
-    side = str(props.get("side", "two-sided"))
-    log_term = _log_inv_delta(failure_prob, side)
+    log_term = _log_term(failure_prob, props)
     return math.ceil(2 * variance * log_term / tol**2 + 2 * (b - a) * log_term / (3 * tol))
 
 
 def _sub_gaussian_n(tol: float, failure_prob: float, **props: object) -> int:
-    """n = ceil(2 sigma^2 ln(k_side/delta) / epsilon^2)."""
+    """n = ceil(2 sigma^2 ln(1/tail) / epsilon^2)."""
     sigma = float(props["sub_gaussian_param"])  # type: ignore[arg-type]
-    side = str(props.get("side", "two-sided"))
-    return math.ceil(2 * sigma**2 * _log_inv_delta(failure_prob, side) / tol**2)
+    return math.ceil(2 * sigma**2 * _log_term(failure_prob, props) / tol**2)
 
 
 # ---------------------------------------------------------------------------
@@ -249,12 +427,14 @@ BOUND_REGISTRY: list[BoundStrategy] = [
     ),
     BoundStrategy(
         name="catoni",
-        required_properties=frozenset({"moment_bound"}),
+        required_properties=frozenset(),
         optional_properties=frozenset(),
+        any_of=frozenset({"variance", "variance_tuned", "moment_bound"}),
         compute_n=_catoni_n,
         supports_side=_supports_any_side,
         estimator_type=EstimatorType.CATONI_M_ESTIMATOR,
-        description="Catoni M-estimator (p = 2) / median-of-means (p < 2) for heavy tails",
+        description="Catoni M-estimator (finite variance) / median-of-means (p < 2) "
+        "for heavy tails",
     ),
     BoundStrategy(
         name="hoeffding",
@@ -276,22 +456,23 @@ BOUND_REGISTRY: list[BoundStrategy] = [
         "improves on Hoeffding when expected is off-center in [a, b]",
     ),
     BoundStrategy(
-        name="maurer_pontil",
+        name="chernoff_kl",
         required_properties=frozenset({"bounds"}),
         optional_properties=frozenset(),
-        compute_n=_maurer_pontil_n,
+        compute_n=_chernoff_kl_n,
         supports_side=_supports_any_side,
         estimator_type=EstimatorType.SAMPLE_MEAN,
-        description="Maurer-Pontil empirical Bernstein; data-adaptive, no declared variance",
+        description="Chernoff-Hoeffding relative-entropy bound; sharp when the mean "
+        "is near the edge of the range",
     ),
     BoundStrategy(
         name="bentkus",
         required_properties=frozenset({"bounds"}),
         optional_properties=frozenset(),
         compute_n=_bentkus_n,
-        supports_side=_supports_one_sided_only,
+        supports_side=_supports_any_side,
         estimator_type=EstimatorType.SAMPLE_MEAN,
-        description="Bentkus inequality; ~5-10% fewer samples for one-sided bounded tests",
+        description="Bentkus binomial-tail inequality at the tested mean",
     ),
     BoundStrategy(
         name="bernstein",
@@ -329,8 +510,4 @@ def applicable_bounds(
 ) -> list[BoundStrategy]:
     """Return all bounds whose requirements are met by *declared_properties*."""
     declared_keys = set(declared_properties.keys())
-    return [
-        b
-        for b in BOUND_REGISTRY
-        if b.required_properties <= declared_keys and b.supports_side(side)
-    ]
+    return [b for b in BOUND_REGISTRY if b.is_applicable(declared_keys, side)]

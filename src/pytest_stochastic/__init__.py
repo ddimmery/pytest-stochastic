@@ -8,6 +8,7 @@ from .types import (
     InvalidPropertyError,
     InvalidToleranceError,
     NoApplicableBoundError,
+    PropertyViolationError,
     TestConfig,
 )
 
@@ -18,6 +19,7 @@ __all__ = [
     "InvalidPropertyError",
     "InvalidToleranceError",
     "NoApplicableBoundError",
+    "PropertyViolationError",
     "TestConfig",
     "distributional_test",
     "stochastic_test",

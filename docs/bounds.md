@@ -1,47 +1,32 @@
 # Concentration Bounds Reference
 
-pytest-stochastic selects the tightest applicable concentration inequality from a registry of bounds. Each bound computes the minimum sample size $n$ required to guarantee that the estimator is within tolerance $\varepsilon$ of the true mean with probability at least $1 - \delta$.
+Every stochastic test has a worst-case sample size $n_{\max}$: the number of samples at which the fixed-sample-size rule "pass iff the estimate is within $\varepsilon$ of `expected`" is guaranteed to honour both error budgets. pytest-stochastic computes it from the tightest applicable concentration inequality in the registry described here.
+
+With [early stopping](guide/sequential.md) (the default) most tests finish long before $n_{\max}$; the bound then acts as the cap and decides the tests that reach it. With `sequential=False` the test always draws exactly this many samples.
+
+## What a Bound Has to Deliver
+
+The fixed-$n$ rule must control two kinds of event (see [the guarantees](guide/sequential.md#the-two-hypotheses)):
+
+- a **false failure**: the claim holds, yet the estimate lands $\varepsilon$ or more away on a failing side. A two-sided test has two such tails, a one-sided test one;
+- a **false pass**: the mean is off by $2\varepsilon$ or more, yet the estimate lands within $\varepsilon$ of `expected` &mdash; again a deviation of at least $\varepsilon$ from the true mean, in one direction.
+
+So every event is "the estimator misses the true mean by $\varepsilon$ in one direction", and a bound is sound once each such tail has probability at most the **per-tail budget**
+
+$$\tau = \min\!\Big(\frac{\delta}{k},\; \beta\Big), \qquad L = \ln\frac{1}{\tau},$$
+
+where $\delta$ is the false-failure budget, $\beta$ the false-pass budget and $k = 2$ for two-sided tests, $k = 1$ for one-sided ones. With `sequential=False`, $\delta$ = `failure_prob` and $\beta$ = `miss_prob`: for a two-sided test at the default budgets this is the familiar $L = \ln(2/\texttt{failure\_prob})$. With early stopping the fixed-$n$ stage receives half of each budget (the sequential stage takes the rest), i.e. $L = \ln(4/\texttt{failure\_prob})$, which raises $n_{\max}$ by a few percent.
 
 ## Bound Selection
 
 For a given test, the framework:
 
-1. Filters bounds whose required properties are a subset of the user's declared properties
-2. Filters bounds that support the requested test side (two-sided, greater, or less)
+1. Filters bounds whose required properties are among the declared properties
+2. Filters bounds that support the requested test side
 3. Evaluates each remaining bound's sample size formula
 4. Selects the bound requiring the fewest samples
 
 ## Available Bounds
-
-### Median-of-Means
-
-**Required properties:** `variance`
-**Sides:** two-sided, greater, less
-**Estimator:** median-of-means
-
-$$k = \lceil 8 \ln(k_s/\delta) \rceil, \quad n = k \cdot \left\lceil \frac{4\sigma^2}{\varepsilon^2} \right\rceil$$
-
-where $k_s = 2$ for two-sided and $k_s = 1$ for one-sided tests. Achieves a sub-Gaussian $\ln(1/\delta)$ rate using only finite variance. Splits samples into $k$ blocks, computes each block's mean, and takes the median. The sole variance-only bound in the registry.
-
-The block size $\lceil 4\sigma^2/\varepsilon^2 \rceil$ makes each block's failure probability at most $1/4$ by Chebyshev; the median then fails only if at least $k/2$ blocks fail, which by Hoeffding happens with probability at most $e^{-k/8} \leq \delta$.
-
-### Catoni M-Estimator
-
-**Required properties:** `moment_bound` (tuple of $p > 1$ and $M$ with $\mathbb{E}|X - \mu|^p \leq M$)
-**Sides:** two-sided, greater, less
-**Estimator:** Catoni M-estimator ($p = 2$) / median-of-means ($p < 2$)
-
-For $p = 2$ ($M = \sigma^2$), Catoni's M-estimator (Catoni 2012) with influence function $\psi(x) = \text{sign}(x) \cdot \ln(1 + |x| + x^2/2)$ and $\alpha = \sqrt{2\ln(k/\delta) / (n(M + \varepsilon^2))}$ requires
-
-$$n = \left\lceil 2 \ln\!\frac{k}{\delta} \left(\frac{M}{\varepsilon^2} + 1\right) \right\rceil$$
-
-where $k = 2$ for two-sided and $k = 1$ for one-sided tests.
-
-For $1 < p < 2$ (possibly infinite variance), the estimator is median-of-means with blocks sized via the von Bahr&ndash;Esseen inequality:
-
-$$B = \left\lceil \left(\frac{8M}{\varepsilon^p}\right)^{1/(p-1)} \right\rceil, \quad k_b = \lceil 8 \ln(k/\delta) \rceil, \quad n = k_b \cdot B$$
-
-Handles heavy-tailed distributions where only a $p$-th central moment bound is known.
 
 ### Hoeffding
 
@@ -49,51 +34,47 @@ Handles heavy-tailed distributions where only a $p$-th central moment bound is k
 **Sides:** two-sided, greater, less
 **Estimator:** sample mean
 
-$$n = \left\lceil \frac{(b-a)^2 \ln(k/\delta)}{2\varepsilon^2} \right\rceil$$
+$$n = \left\lceil \frac{(b-a)^2 L}{2\varepsilon^2} \right\rceil$$
 
-where $k = 2$ for two-sided tests (union bound over both tails) and $k = 1$ for one-sided tests.
+The standard bound for bounded random variables $X_i \in [a, b]$. It uses nothing but the range, so it budgets for the largest variance the range allows, $(b-a)^2/4$.
 
-The standard bound for bounded random variables $X_i \in [a, b]$. Does not require variance knowledge. Widely applicable but can be conservative when the actual variance is small relative to the range.
-
-### Anderson
-
-**Required properties:** `bounds`, `symmetric`
-**Sides:** two-sided only
-**Estimator:** sample mean
-
-$$w = \min(b - \mu_0,\; \mu_0 - a), \quad n = \left\lceil \frac{(2w)^2 \ln(2/\delta)}{2\varepsilon^2} \right\rceil$$
-
-where $\mu_0$ is the `expected` value. A distribution symmetric about its mean $\mu_0$ with support in $[a, b]$ actually has $\text{ess sup}|X - \mu_0| \leq w$: any mass at $\mu_0 + d$ with $d > w$ would require matching mass outside $[a, b]$. Hoeffding therefore applies with the reduced range $2w \leq b - a$.
-
-This is a strict improvement over Hoeffding whenever `expected` is off-center in $[a, b]$, and identical when centered. Requires $a < \mu_0 < b$.
-
-### Maurer-Pontil
+### Chernoff-KL
 
 **Required properties:** `bounds`
 **Sides:** two-sided, greater, less
 **Estimator:** sample mean
 
-An empirical Bernstein bound that adapts to the data. Pre-allocates using Hoeffding's formula (same $n$), but at runtime checks whether the empirical variance yields a tighter bound. If so, it reports the effective sample count.
+Hoeffding's inequality in its tight relative-entropy form (Hoeffding 1963, Theorem 1). For samples rescaled to $[0, 1]$ with mean $p$, and $t = \varepsilon/(b-a)$,
 
-The runtime check uses the Maurer&ndash;Pontil (2009) empirical Bernstein bound
+$$P(\bar{X} \ge p + t) \le \exp\!\big(-n\,\mathrm{KL}(p + t \,\Vert\, p)\big), \qquad \mathrm{KL}(q \Vert p) = q\ln\frac{q}{p} + (1-q)\ln\frac{1-q}{1-p},$$
 
-$$P\!\left(\mu - \bar{X} \geq \sqrt{\frac{2\hat{\sigma}^2 L}{n}} + \frac{7(b-a)L}{3(n-1)}\right) \leq \delta, \quad L = \ln\!\frac{2 k_s (n-1)}{\delta}$$
+so each tail event needs $n \ge L / \mathrm{KL}(p + t \Vert p)$, evaluated at the mean that event has: `expected` for false failures, `expected` $\pm\, 2\varepsilon$ for false passes. The largest requirement is used.
 
-where $k_s = 2$ for two-sided and $k_s = 1$ for one-sided tests. The factor 2 inside the log is intrinsic to the theorem (it union-bounds the mean and variance deviations), and the $(n-1)$ factor is a union bound over the prefix lengths scanned when searching for the smallest effective $n$. This bound is "free" &mdash; it requires the same samples as Hoeffding but may discover a tighter result post-hoc. The reported effective $n$ is informational only; it never affects pass/fail.
+Since $\mathrm{KL}(p+t \Vert p) \ge 2t^2$ this never needs more samples than Hoeffding, and it needs far fewer when the mean is near an end of the range, where a bounded variable cannot have much variance: an accuracy near 1, an error rate near 0.
 
 ### Bentkus
 
 **Required properties:** `bounds`
-**Sides:** greater, less (one-sided only)
+**Sides:** two-sided, greater, less
 **Estimator:** sample mean
 
-Numerically inverts the Bentkus binomial tail bound via bisection. Typically requires 5-10% fewer samples than one-sided Hoeffding for bounded random variables.
+Bentkus (2004) compares the sum of bounded variables with a binomial directly: for samples in $[0, 1]$ with mean $p$,
 
-Uses Bentkus (2004, Thm 1.1) with the worst case over the unknown mean at $q = 1/2$:
+$$P(\bar{X} \geq p + t) \leq \frac{e^2}{2} \cdot P\big(\text{Bin}(n, p) \geq \lfloor n (p + t) \rfloor\big).$$
 
-$$P(\bar{X} - \mu \geq \varepsilon) \leq \frac{e^2}{2} \cdot P\big(\text{Bin}(n, 1/2) \geq \lfloor n p^* \rfloor\big)$$
+The required $n$ is found by numerically inverting this inequality for every tail event (at the mean each event has, as for Chernoff-KL) and is re-verified at the returned $n$. The floor keeps the evaluation on the conservative side of the theorem's log-concave interpolation. Being a comparison with the exact binomial tail rather than its exponential bound, it typically needs about 5% fewer samples than Chernoff-KL at small error budgets, and is the bound usually selected when only `bounds` are declared.
 
-where $p^* = \varepsilon/(b-a) + 1/2$. The floor keeps the evaluation on the conservative side of the theorem's log-concave-majorant interpolation, and the returned $n$ is re-verified against the inequality after bisection.
+### Symmetric ("anderson")
+
+**Required properties:** `bounds`, `symmetric`
+**Sides:** two-sided only
+**Estimator:** sample mean
+
+$$w(\mu) = \min(b - \mu,\; \mu - a), \qquad n = \left\lceil \frac{2\,w^2 L}{\varepsilon^2} \right\rceil$$
+
+A distribution symmetric about its mean $\mu$ with support in $[a, b]$ actually has $\text{ess sup}|X - \mu| \leq w(\mu)$: any mass at $\mu + d$ with $d > w(\mu)$ would require matching mass outside $[a, b]$. Hoeffding therefore applies with the reduced range $2w(\mu) \leq b - a$.
+
+$w$ in the formula is the largest of $w(\mu)$ over the means the rule has to cope with: `expected` itself and the false-pass boundaries `expected` $\pm\, 2\varepsilon$ (where they fall inside the bounds). An improvement over Hoeffding whenever `expected` is off-center in $[a, b]$, and identical when centered. Requires $a <$ `expected` $< b$.
 
 ### Bernstein
 
@@ -101,9 +82,9 @@ where $p^* = \varepsilon/(b-a) + 1/2$. The floor keeps the evaluation on the con
 **Sides:** two-sided, greater, less
 **Estimator:** sample mean
 
-$$n = \left\lceil \frac{2\sigma^2 \ln(k/\delta)}{\varepsilon^2} + \frac{2(b-a)\ln(k/\delta)}{3\varepsilon} \right\rceil$$
+$$n = \left\lceil \frac{2\sigma^2 L}{\varepsilon^2} + \frac{2(b-a) L}{3\varepsilon} \right\rceil$$
 
-where $k = 2$ for two-sided and $k = 1$ for one-sided tests. Exploits both bounded range and known variance. When $\sigma^2 \ll (b-a)^2/4$, Bernstein is significantly tighter than Hoeffding.
+Exploits both the range and a declared variance. Its second term grows with the range, so for a variable with a wide range and a small variance Catoni (below) is usually tighter.
 
 ### Bernstein (Tuned)
 
@@ -111,7 +92,7 @@ where $k = 2$ for two-sided and $k = 1$ for one-sided tests. Exploits both bound
 **Sides:** two-sided, greater, less
 **Estimator:** sample mean
 
-Same formula as Bernstein, but uses the machine-discovered variance from `--stochastic-tune` instead of a user-declared variance. When the test declares `bounds`, the tuned variance is a distribution-free upper confidence bound (Maurer-Pontil), so the resulting guarantee is $\text{failure\_prob} + \text{confidence}$ (the UCB's own failure budget, $10^{-8}$ by default). See [Tune Mode](guide/tune-mode.md).
+Same formula as Bernstein, but uses the machine-discovered variance from `--stochastic-tune` instead of a user-declared variance. The tuned variance is a distribution-free upper confidence bound (Maurer-Pontil), so the resulting guarantee is $\text{failure\_prob} + \text{confidence}$ (the UCB's own failure budget, $10^{-8}$ by default). See [Tune Mode](guide/tune-mode.md).
 
 ### Sub-Gaussian
 
@@ -119,23 +100,74 @@ Same formula as Bernstein, but uses the machine-discovered variance from `--stoc
 **Sides:** two-sided, greater, less
 **Estimator:** sample mean
 
-$$n = \left\lceil \frac{2\sigma^2 \ln(k/\delta)}{\varepsilon^2} \right\rceil$$
+$$n = \left\lceil \frac{2\sigma^2 L}{\varepsilon^2} \right\rceil$$
 
-where $k = 2$ for two-sided and $k = 1$ for one-sided tests. For distributions satisfying the sub-Gaussian tail condition with parameter $\sigma$. Many common distributions are sub-Gaussian: bounded distributions (with $\sigma = (b-a)/2$), Gaussian ($\sigma$ equals the standard deviation), and any distribution with bounded MGF.
+For distributions satisfying the sub-Gaussian tail condition with parameter $\sigma$. Many common distributions are sub-Gaussian: bounded distributions (with $\sigma = (b-a)/2$), Gaussian ($\sigma$ equals the standard deviation), and any distribution with a suitably bounded MGF.
+
+### Catoni
+
+**Required properties:** any of `variance`, `variance_tuned`, `moment_bound`
+**Sides:** two-sided, greater, less
+**Estimator:** Catoni M-estimator (finite variance) / median-of-means (infinite variance)
+
+The bound for heavy tails: it needs only a moment bound, no range and no tail condition.
+
+With a variance bound $\sigma^2$ &mdash; declared directly, tuned, or implied by `moment_bound=(p, M)` with $p \ge 2$ through $\sigma^2 \le M^{2/p}$ (Lyapunov) &mdash; Catoni's M-estimator (Catoni 2012) with influence function $\psi(x) = \text{sign}(x) \cdot \ln(1 + |x| + x^2/2)$ requires
+
+$$n = \left\lceil 2 L \left(\frac{\sigma^2}{\varepsilon^2} + 1\right) \right\rceil,$$
+
+a sub-Gaussian rate up to the "+1", without any sub-Gaussian assumption. It always requires fewer samples than median-of-means.
+
+For `moment_bound=(p, M)` with $1 < p < 2$ (possibly infinite variance), the estimator is median-of-means with blocks sized via the von Bahr&ndash;Esseen inequality:
+
+$$B = \left\lceil \left(\frac{8M}{\varepsilon^p}\right)^{1/(p-1)} \right\rceil, \quad k_b = \lceil 8 L \rceil, \quad n = k_b \cdot B$$
+
+### Median-of-Means
+
+**Required properties:** `variance`
+**Sides:** two-sided, greater, less
+**Estimator:** median-of-means
+
+$$k_b = \lceil 8 L \rceil, \quad n = k_b \cdot \left\lceil \frac{4\sigma^2}{\varepsilon^2} \right\rceil$$
+
+Splits the samples into $k_b$ blocks, computes each block's mean, and takes the median. The block size $\lceil 4\sigma^2/\varepsilon^2 \rceil$ makes each block's failure probability at most $1/4$ by Chebyshev; the median then fails only if at least half the blocks fail, which by Hoeffding happens with probability at most $e^{-k_b/8} \leq \tau$. Kept in the registry as a simple reference construction; Catoni's bound needs roughly 16 times fewer samples under the same assumption and is selected instead.
 
 ## Comparison
 
-The table below shows sample sizes for $\varepsilon = 0.05$, $\delta = 10^{-8}$, and a $[0, 1]$-bounded distribution with variance $1/12$ (expected value $0.3$ for the symmetric row, so the reduced support is $[0, 0.6]$):
+Fixed sample sizes (`sequential=False`) for a two-sided test with $\varepsilon = 0.05$ and `failure_prob` $= 10^{-8}$ on a $[0, 1]$-bounded distribution with variance $1/12$:
 
-| Bound | Required Properties | $n$ |
-|-------|-------------------|-----------------|
-| Median-of-Means | variance | 20,502 |
-| Hoeffding | bounds | 3,823 |
-| Sub-Gaussian ($\sigma = 0.5 = (b-a)/2$) | sub_gaussian_param | 3,823 |
-| Bentkus (one-sided) | bounds | 3,439 (vs. 3,685 one-sided Hoeffding) |
-| Bernstein | bounds + variance | 1,530 |
-| Anderson (symmetric, expected=0.3) | bounds + symmetric | 1,377 |
-| Catoni ($p=2$, $M = 1/12$) | moment_bound | 1,313 |
-| Sub-Gaussian ($\sigma = \sqrt{1/12}$) | sub_gaussian_param | 1,275 |
+| Bound | Declared properties | $n$ |
+|-------|-------------------|--:|
+| Median-of-Means | `variance` | 20,502 |
+| Hoeffding | `bounds` | 3,823 |
+| Sub-Gaussian ($\sigma = 0.5 = (b-a)/2$) | `sub_gaussian_param` | 3,823 |
+| Chernoff-KL, `expected=0.5` | `bounds` | 3,817 |
+| Bentkus, `expected=0.5` | `bounds` | 3,581 |
+| Symmetric, `expected=0.3` | `bounds` + `symmetric` | 2,447 |
+| Chernoff-KL, `expected=0.9` | `bounds` | 2,282 |
+| Bentkus, `expected=0.9` | `bounds` | 2,169 |
+| Bernstein | `bounds` + `variance` | 1,530 |
+| Catoni | `variance` | 1,313 |
+| Sub-Gaussian ($\sigma = \sqrt{1/12}$) | `sub_gaussian_param` | 1,275 |
 
-The ordering depends on the specific distribution parameters. Declaring more properties generally enables tighter bounds. (Note that a bounded distribution is always sub-Gaussian with $\sigma = (b-a)/2$, which exactly recovers Hoeffding; the sub-Gaussian bound only helps when you can certify a smaller $\sigma$.)
+The effect of where the mean sits in the range, for the bounds that use it (same $\varepsilon$ and budgets, bounds $[0, 1]$):
+
+| `expected` | Hoeffding | Chernoff-KL | Bentkus |
+|--:|--:|--:|--:|
+| 0.5 | 3,823 | 3,817 | 3,581 |
+| 0.7 | 3,823 | 3,612 | 3,401 |
+| 0.9 | 3,823 | 2,282 | 2,169 |
+| 0.95 | 3,823 | 1,755 | 1,683 |
+| 0.99 | 3,823 | 1,274 | 1,214 |
+
+The ordering depends on the specific parameters, which is why the framework evaluates every applicable bound rather than following a fixed preference. (A bounded distribution is always sub-Gaussian with $\sigma = (b-a)/2$, which exactly recovers Hoeffding; the sub-Gaussian bound only helps when you can certify a smaller $\sigma$.)
+
+These are worst cases. The same test with early stopping typically uses a small fraction of them &mdash; see [Early Stopping](guide/sequential.md#what-determines-the-sample-count).
+
+## References
+
+- W. Hoeffding (1963). Probability inequalities for sums of bounded random variables. *J. Amer. Statist. Assoc.* 58(301).
+- V. Bentkus (2004). On Hoeffding's inequalities. *Ann. Probab.* 32(2).
+- O. Catoni (2012). Challenging the empirical mean and empirical variance: a deviation study. *Ann. Inst. H. Poincaré Probab. Statist.* 48(4).
+- B. von Bahr, C.-G. Esseen (1965). Inequalities for the $r$th absolute moment of a sum of random variables, $1 \le r \le 2$. *Ann. Math. Statist.* 36(1).
+- A. Maurer, M. Pontil (2009). Empirical Bernstein bounds and sample variance penalization. *COLT*.

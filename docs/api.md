@@ -23,3 +23,5 @@
 ::: pytest_stochastic.InvalidToleranceError
 
 ::: pytest_stochastic.InvalidPropertyError
+
+::: pytest_stochastic.PropertyViolationError
