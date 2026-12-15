@@ -43,14 +43,14 @@ import numpy as np
 
 sys.path.insert(0, __file__.rsplit("/", 2)[0])  # research/efficiency
 
-from pytest_stochastic.selection import build_plan  # noqa: E402
-from pytest_stochastic.sequential import (  # noqa: E402
+from pytest_stochastic.selection import build_plan
+from pytest_stochastic.sequential import (
     OneSidedEProcess,
     bad_regions,
     ok_nulls,
     passes_tolerance_rule,
 )
-from pytest_stochastic.validation import validate_and_build_config  # noqa: E402
+from pytest_stochastic.validation import validate_and_build_config
 
 _MARGIN = 1e-9
 

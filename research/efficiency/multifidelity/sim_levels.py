@@ -88,8 +88,9 @@ def main():
                 test = MultilevelTest(cfg, levels)
                 draw = level_sampler(M, ks)
                 cl = [C[k] for k in ks]
+                trials = args.trials if len(ks) == 2 else max(5, args.trials // 4)
                 res = [run_multilevel(test, draw, cl, np.random.default_rng(10_000 + t), alloc,
-                                      max_cost=400 * C[-1]) for t in range(args.trials)]
+                                      max_cost=200 * C[-1]) for t in range(trials)]
                 outc = [r[0] for r in res]
                 cost = np.mean([r[1] for r in res])
                 nl = np.mean([r[2] for r in res], axis=0)

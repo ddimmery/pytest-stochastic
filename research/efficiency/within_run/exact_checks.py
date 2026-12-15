@@ -28,8 +28,9 @@ import numpy as np
 
 sys.path.insert(0, __file__.rsplit("/", 1)[0])
 
-from certify import LAMBDAS, PSI, eb_block_log_evalue  # noqa: E402
-from pytest_stochastic.sequential import OneSidedEProcess  # noqa: E402
+from certify import LAMBDAS, PSI, eb_block_log_evalue
+
+from pytest_stochastic.sequential import OneSidedEProcess
 
 PROPS = [
     {"bounds": (0.0, 1.0)},

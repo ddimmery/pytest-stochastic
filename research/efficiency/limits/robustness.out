@@ -1,4 +1,14 @@
-scenario               verdict   framework     cap-0.9       grapa   grapa-mix   expensive
-Uniform(0,1)           pass       193.0       215.6       215.2       207.6       207.6   
-Uniform(0,1)           fail       253.3       255.7       251.4       251.3       251.3   
-Bernoulli(0.5)         pass       574.0       657.5      3702.0       696.8       696.8   
+scenario               verdict   framework     cap-0.9       grapa   grapa-mix framework+cantelli   expensive
+Uniform(0,1)           pass       193.0       215.6       215.2       207.6       193.0       207.6   
+Uniform(0,1)           fail       253.3       255.7       251.4       251.3       253.3       251.3   
+Bernoulli(0.5)         pass       574.0       657.5      3702.0       696.8       574.0       696.8   
+Bernoulli(0.5)         fail      1619.8*     1914.3*     2374.4*     1924.0*     1619.8*     1924.0*  
+low-noise sd 0.02      pass        35.6        32.9        32.4        32.5        35.6        32.5   
+low-noise sd 0.02      fail        92.5        89.9        89.3        89.6        92.5        89.6   
+Bernoulli(0.96)>=0.9   pass       123.1       140.4      3988.8       147.7       123.1       147.7   
+Bernoulli(0.96)>=0.9   fail       434.8*      510.4*     4830.6*      540.8*      434.8*      540.8*  
+train acc .948+-.016   pass        63.2        58.5        57.7        58.1        63.2        58.1   
+train acc .948+-.016   fail       189.8*      176.2*      173.8*      175.0*      189.8*      175.0*  
+  + var .05^2          pass         7.9         7.9         7.9         7.9         5.2         4.8   
+  + var .05^2          fail        43.2*       43.2*       43.2*       43.2*       34.2*       32.0*  
+  2% crash to 0        pass       112.4       113.8       560.0       118.3       112.4       118.3   

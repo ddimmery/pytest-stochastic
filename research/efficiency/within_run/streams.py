@@ -23,8 +23,8 @@ import numpy as np
 
 sys.path.insert(0, __file__.rsplit("/", 2)[0])
 
-from core import Obs  # noqa: E402
-from problems import LinRegSGD, MoonsMLP, make_moons  # noqa: E402
+from core import Obs
+from problems import LinRegSGD, MoonsMLP, make_moons
 
 LINREG = LinRegSGD()
 MOONS = MoonsMLP()

@@ -37,8 +37,8 @@ from __future__ import annotations
 import math
 
 import numpy as np
-
 from core import RunStatistic
+
 from pytest_stochastic.sequential import OneSidedEProcess
 
 _BOUNDS = {"bounds": (0.0, 1.0)}

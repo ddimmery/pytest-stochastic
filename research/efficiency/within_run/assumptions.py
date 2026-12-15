@@ -22,7 +22,7 @@ import numpy as np
 
 sys.path.insert(0, __file__.rsplit("/", 2)[0])
 
-from problems import LinRegSGD, MoonsMLP  # noqa: E402
+from problems import LinRegSGD, MoonsMLP
 
 N = 400
 
@@ -36,6 +36,8 @@ def linreg():
     print(f"linreg healthy, {N} runs: first hit of 0.01 at step median {np.median(tau) + 1:.0f}, max {tau.max() + 1}")
     print(f"  max error after the hit: median {np.median(after):.4f}, 99th pct {np.quantile(after, 0.99):.4f}, max {after.max():.4f}")
     print(f"  P(final > 0.01) = {(M[:, -1] > 0.01).mean():.4f}, P(final > 0.02) = {(M[:, -1] > 0.02).mean():.4f}")
+    tail = M[:, 400:].mean(axis=1)
+    print(f"  between-run s.d.: final error {M[:, -1].std():.5f}, mean error over steps 401-800 {tail.std():.5f}")
     mean = M.mean(axis=0)
     for t in (150, 200, 300, 400):
         sd = M[:, t - 1].std() / np.sqrt(N)
@@ -55,6 +57,8 @@ def moons():
               f"largest later drop in held-out acc: median {np.median(worst_drop):.4f}, "
               f"max {worst_drop.max():.4f}")
         del drops
+        print(f"  mean held-out acc at steps 150/250/300: {A[:, 14].mean():.3f}/{A[:, 24].mean():.3f}/{A[:, 29].mean():.3f}; "
+              f"P(max acc >= .88) = {(A.max(axis=1) >= 0.88).mean():.3f}")
         if v == "healthy":
             hit = A >= 0.9
             ok = hit.any(axis=1)
@@ -64,6 +68,42 @@ def moons():
                   f"final - acc at hit: min {np.min(fin - A[ok, idx[ok]]):+.4f}")
 
 
+def certification(n=100):
+    """How often a moons run certifies a hit (lo = 1) / cannot certify a miss (up = 1)."""
+    sys.path.insert(0, __file__.rsplit("/", 1)[0])
+    from certify import CertifiedReaches
+    from streams import moons_stream
+
+    for theta, every in ((0.9, 50), (0.88, 20)):
+        for v in ("healthy", "broken"):
+            lo, up = [], []
+            for s in range(n):
+                st = CertifiedReaches(theta, 300 // every, 0.01)
+                for o in moons_stream(np.random.default_rng(70_000 + s), v, every=every):
+                    st.observe(o)
+                    if st.done:
+                        break
+                lo.append(st.lo)
+                up.append(st.up)
+            print(f"moons certified theta={theta} every {every}, {v}: P(lo=1) = {np.mean(lo):.2f}, "
+                  f"P(up=1) = {np.mean(up):.2f}")
+
+
+def online(n=40):
+    sys.path.insert(0, __file__.rsplit("/", 1)[0])
+    from streams import ONLINE, online_moons_stream
+
+    for v in ("healthy", "broken"):
+        acc = []
+        for s in range(n):
+            for o in online_moons_stream(np.random.default_rng(80_000 + s), v, every=ONLINE["horizon"]):
+                pass
+            acc.append(o.payload["eval"].correct(20_000).mean())
+        print(f"online moons {v}: final accuracy mean {np.mean(acc):.3f} (s.d. {np.std(acc):.4f})")
+
+
 if __name__ == "__main__":
     linreg()
     moons()
+    certification()
+    online()

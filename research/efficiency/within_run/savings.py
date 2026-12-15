@@ -20,8 +20,8 @@ import numpy as np
 
 sys.path.insert(0, __file__.rsplit("/", 1)[0])
 
-from certify import CertifiedReaches, PrequentialBlockReaches  # noqa: E402
-from core import (  # noqa: E402
+from certify import CertifiedReaches, PrequentialBlockReaches
+from core import (
     BestClipped,
     Final,
     HittingTime,
@@ -32,7 +32,7 @@ from core import (  # noqa: E402
     plan_for,
     run_outer,
 )
-from streams import LINREG, ONLINE, linreg_stream, moons_stream, online_moons_stream  # noqa: E402
+from streams import LINREG, ONLINE, linreg_stream, moons_stream, online_moons_stream
 
 BASE = dict(failure_prob=1e-8, miss_prob=1e-2, bounds=(0.0, 1.0))
 
@@ -169,7 +169,7 @@ def moons(trials):
 
 
 def online(trials):
-    T, B = ONLINE["horizon"], ONLINE["B"]
+    T = ONLINE["horizon"]
     delta = 0.01
     mean_claim = claim(expected=0.93, atol=0.02, side="greater")
     mk_eval = partial(online_moons_stream, every=T)
@@ -191,7 +191,6 @@ def online(trials):
                    lambda theta=theta: PrequentialBlockReaches(theta, 50, T, delta), r80, delta, trials)
         run_scheme(f"P(acc >= {theta}, holdout every 50) >= .8", partial(online_moons_stream, every=50),
                    lambda theta=theta: CertifiedReaches(theta, T // 50, delta), r80, delta, trials)
-    _ = B
 
 
 if __name__ == "__main__":

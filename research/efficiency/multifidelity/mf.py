@@ -230,13 +230,17 @@ class MultilevelTest:
     levels[k] declares level k (k = 0: the truncated metric; k >= 1: the
     corrections).  Budgets alpha, beta go entirely to the sequential stage."""
 
-    def __init__(self, config, levels, alpha=None, beta=None, h=None, zero_weight=0.5):
+    def __init__(self, config, levels, alpha=None, beta=None, h=None, zero_weight=None):
         self.config = config
         self.levels = levels
         self.alpha = config.failure_prob if alpha is None else alpha
         self.beta = config.miss_prob if beta is None else beta
         mu0, tol = config.expected, config.tol
         h = tol / 10 if h is None else h
+        if zero_weight is None:
+            # With three or more levels the split-infimum compounds the
+            # losses of near-null bets; a "no bet" component bounds them.
+            zero_weight = 0.0 if len(levels) <= 2 else 0.25
         self.pass_tests, self.fail_tests = [], []
         for (bad, sign), (ok, ok_sign) in zip(bad_regions(config), ok_nulls(config), strict=True):
             self.pass_tests.append(

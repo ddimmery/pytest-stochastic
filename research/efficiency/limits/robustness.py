@@ -63,6 +63,7 @@ DESIGNS = {
     "cap-0.9": Design("cap-0.9", cap_weight=0.9),
     "grapa": Design("grapa", w_bet=0.0, w_grapa=1.0),
     "grapa-mix": Design("grapa-mix", w_bet=0.1, w_grapa=0.9),
+    "framework+cantelli": Design("framework+cantelli", w_cantelli=1.0, cantelli_mult=(1.0,)),
     "expensive": Design("expensive", w_bet=0.01, w_grapa=0.09, w_catoni=0.1,
                         w_cantelli=0.8, cantelli_mult=(1.0,), w_subg=0.8),
 }

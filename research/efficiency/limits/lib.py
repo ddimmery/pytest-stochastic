@@ -324,6 +324,9 @@ def grapa_path(y, cap, prior_y, c=1.0):
         f = 1.0 + lam * y[i]
         logw += math.log(f) if f > 0 else -math.inf
         out[i] = logw
+        if logw == -math.inf:  # bankrupt for good
+            out[i:] = -math.inf
+            break
         past.append(y[i])
     return out
 

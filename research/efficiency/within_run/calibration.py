@@ -35,9 +35,9 @@ import numpy as np
 
 sys.path.insert(0, __file__.rsplit("/", 1)[0])
 
-from certify import CertifiedReaches, PrequentialBlockReaches  # noqa: E402
-from core import IntervalSequentialTest, Obs, Reaches, plan_for  # noqa: E402
-from streams import linreg_stream  # noqa: E402
+from certify import CertifiedReaches, PrequentialBlockReaches
+from core import IntervalSequentialTest, Obs, Reaches, plan_for
+from streams import linreg_stream
 
 CLAIM = dict(expected=0.8, atol=0.1, side="greater", bounds=(0.0, 1.0), failure_prob=0.1, miss_prob=0.1)
 M_BAD, MU0 = 0.6, 0.8

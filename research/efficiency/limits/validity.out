@@ -1,0 +1,4 @@
+1. max one-step E[exp g] over 400 random laws (mixtures): 0.999999979996
+2. LP worst case of the Cantelli factor over all laws: 1.000000000
+3. max E[E_5] of GRAPA over 30 three-point laws x 2 signs: 1.000000000000
+4. end-to-end at miss_prob = failure_prob = 0.1 (2000 seeds; s.e. <= 0.007)
