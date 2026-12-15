@@ -98,12 +98,16 @@ def validate_and_build_config(
             raise InvalidPropertyError(f"bounds must be finite, got ({a}, {b})")
         if a >= b:
             raise InvalidPropertyError(f"bounds must satisfy a < b, got ({a}, {b})")
-        if not a <= expected <= b:
+        # An expected value outside the bounds by rounding noise only (e.g.
+        # ``0.1 + 0.2`` against an upper bound of ``0.3``) means the bound.
+        noise = 8.0 * math.ulp(max(abs(a), abs(b)))
+        if not a - noise <= expected <= b + noise:
             raise InvalidPropertyError(
                 f"expected={expected} lies outside the declared bounds=({a}, {b}): "
                 "no distribution on that range has this mean, so the declarations "
                 "contradict each other"
             )
+        expected = min(max(expected, a), b)
 
     # --- variance ---
     if variance is not None and not (0 < variance < math.inf):

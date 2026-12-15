@@ -20,6 +20,17 @@ Between OK and BAD lies an *indifference zone* in which either verdict is accept
 
 These are the same two guarantees a fixed-sample-size test provides once its estimator is $\text{tol}$-accurate. Early stopping keeps them and reaches the verdict sooner.
 
+### At the Edge of the Range
+
+With declared `bounds`, a hypothesis that touches the edge of the range is refuted by a single sample. "The error rate is 0" (`expected=0, bounds=(0, 1)`) is false the moment one error is observed; "the mean is at least 1" is false the moment one sample falls short of 1. Both inferences are exact, yet neither says whether the mean is within the tolerance &mdash; and a test that stopped on them would be deciding the indifference zone on a coincidence (an early error among the first few dozen samples puts the running mean above a 1% tolerance, whatever the true rate).
+
+The hypotheses actually tested are therefore kept clear of the edge. A boundary is never closer to the edge of the range behind it than to the decision threshold $\mu_0 \pm \text{tol}$ in front of it:
+
+- a **pass** rules out every mean beyond $\min\big(\mu_0 + 2\,\text{tol},\ \tfrac{1}{2}(\mu_0 + \text{tol} + b)\big)$, and the mirror image below;
+- a **fail** towards larger values rules out every mean up to $\max\big(\mu_0,\ \tfrac{1}{2}(a + \mu_0 + \text{tol})\big)$, and the mirror image for smaller values.
+
+Both adjustments enlarge the hypothesis that has to be refuted before the test may stop, so the two promises above continue to hold as stated. In practice: a test of "error rate 0, within 1%" passes an error rate of 0.2% as reliably as the fixed-sample-size rule would, and stops with a failure only on evidence that the rate exceeds 0.5%. The adjustment applies only when `expected` lies within `tol` of a bound (for failing) or within `3 tol` of one (for passing); everywhere else the hypotheses are exactly those of the table.
+
 ## What Determines the Sample Count
 
 The test stops with a **pass** once it has ruled out BAD, and with a **fail** once it has ruled out OK. Three things set the pace.
@@ -106,6 +117,10 @@ where $\phi_p(u) = \operatorname{sign}(u)\,\ln(1 + |u| + |u|^p/p)$. When several
 The process for `bounds` is the *betting* (capital) process of Waudby-Smith and Ramdas. It deserves a remark: its growth depends on the variance the data actually have, not on the worst variance the bounds allow, so a bounded statistic with small spread stops early without any variance declaration.
 
 The mixture weights and bet sizes are fixed before any data are seen and affect only efficiency, never validity. Validity of every factor is verified in the test suite by exact computation over discrete distributions, and the end-to-end error rates by simulation.
+
+### Reproducibility
+
+The stopping rule is evaluated at every sample, in the order the samples were drawn. For a given `seed` the verdict, the number of samples and the reported mean are therefore identical from run to run, bit for bit &mdash; independent of how many samples happened to be drawn between two looks at the evidence, which varies with the speed of the machine.
 
 ### References
 

@@ -62,7 +62,7 @@ Bentkus (2004) compares the sum of bounded variables with a binomial directly: f
 
 $$P(\bar{X} \geq p + t) \leq \frac{e^2}{2} \cdot P\big(\text{Bin}(n, p) \geq \lfloor n (p + t) \rfloor\big).$$
 
-The required $n$ is found by numerically inverting this inequality for every tail event (at the mean each event has, as for Chernoff-KL) and is re-verified at the returned $n$. The floor keeps the evaluation on the conservative side of the theorem's log-concave interpolation. Being a comparison with the exact binomial tail rather than its exponential bound, it typically needs about 5% fewer samples than Chernoff-KL at small error budgets, and is the bound usually selected when only `bounds` are declared.
+The required $n$ is found by numerically inverting this inequality for every tail event (at the mean each event has, as for Chernoff-KL) and is re-verified at the returned $n$. The floor keeps the evaluation on the conservative side of the theorem's log-concave interpolation. Being a comparison with the exact binomial tail rather than its exponential bound, it typically needs about 5% fewer samples than Chernoff-KL at small error budgets, and is the bound usually selected when only `bounds` are declared. (When the tolerance is so small relative to the range that $n$ would exceed about $10^9$, the binomial tail can no longer be evaluated and the Chernoff-KL sample size is used.)
 
 ### Symmetric ("anderson")
 

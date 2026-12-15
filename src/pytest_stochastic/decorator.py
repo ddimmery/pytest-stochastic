@@ -6,13 +6,14 @@ import functools
 import inspect
 import math
 import warnings
-from typing import Any
+from collections.abc import Iterable, Mapping
+from typing import Any, cast
 
 import numpy as np
 from scipy import stats as scipy_stats
 
 from .runtime import collect_samples, make_rng, run_test
-from .selection import build_plan
+from .selection import TestPlan, build_plan
 from .types import ConfigurationError
 from .validation import validate_and_build_config
 
@@ -40,106 +41,119 @@ def _reset_tuned_params_cache() -> None:
     _tuned_params_cache = None
 
 
-def _normalize_test_key(key: str) -> str:
-    """Normalize a stored test key by dropping legacy ``.py`` path segments.
-
-    Older versions derived keys from pytest node ids, producing e.g.
-    ``tests.test_module.py.test_fn``; current keys are
-    ``{module}.{qualname}``.  Stripping the ``py`` segment maps the legacy
-    form onto the current one.
-    """
-    return ".".join(part for part in key.split(".") if part != "py")
-
-
 def _tuned_entry_for(func: object) -> dict[str, object] | None:
     """Return the .stochastic.toml entry for *func*, if any.
 
-    Matches the function's ``{module}.{qualname}`` against stored keys
-    (exactly, after normalizing legacy nodeid-derived keys).  As a last
-    resort, a bare function-name match is accepted only when it is unique
-    across all stored keys — anything looser would risk cross-module
-    collisions.
+    Entries are keyed by the function's ``{module}.{qualname}``, and only an
+    exact match counts: a variance profiled for one function says nothing
+    about another function that happens to share its name.
     """
-    tuned = _get_tuned_params()
-    if not tuned:
-        return None
-
     module = getattr(func, "__module__", "") or ""
     qualname = getattr(func, "__qualname__", "") or ""
-    func_name = getattr(func, "__name__", "") or ""
-    full_key = f"{module}.{qualname}"
-
-    for key, params in tuned.items():
-        if _normalize_test_key(key) == full_key:
-            return params
-
-    # Unique bare-name fallback (e.g. keys saved from a different rootdir).
-    if not func_name:
-        return None
-    name_matches = [
-        params
-        for key, params in tuned.items()
-        if _normalize_test_key(key).rsplit(".", 1)[-1] == func_name
-    ]
-    if len(name_matches) == 1:
-        return name_matches[0]
-    return None
+    return _get_tuned_params().get(f"{module}.{qualname}")
 
 
-def _tuned_variance_for(func: object) -> float | None:
-    """Return the tuned variance for *func* from .stochastic.toml, if any.
+def _tuned_variance(
+    func: object,
+    properties: dict[str, object],
+    variants: Iterable[str],
+) -> tuple[float | None, str | None]:
+    """Tuned variance that applies to the collected *variants* of *func*.
 
-    Non-finite variances (e.g. ``inf`` from a degenerate tune run) are
-    ignored so they cannot poison sample-size computation.
-    """
-    params = _tuned_entry_for(func)
-    if params is None:
-        return None
-    variance = params.get("variance")
-    if variance is None:
-        return None
-    value = float(variance)  # type: ignore[arg-type]
-    return value if math.isfinite(value) and value > 0 else None
-
-
-def _load_tuned_variance(func: object, properties: dict[str, object]) -> None:
-    """If a trustworthy tuned variance is available for *func*, add it.
-
-    A tuned variance changes the test's guarantees, so it is only used when
-    it is a rigorous upper confidence bound for the test as currently
-    declared:
+    Returns ``(variance, problem)``.  A tuned variance changes the test's
+    guarantees, so it is only used when it is a rigorous upper confidence
+    bound for every test the function stands for, as currently declared:
 
     * the test declares ``bounds`` (the distribution-free UCB needs them),
     * the stored value was computed by that distribution-free method (the
-      chi-squared fallback is exact only for Gaussian data), and
+      chi-squared fallback is exact only for Gaussian data),
     * the bounds have not changed since tuning -- a changed range signals
-      that the test itself changed and the profile is stale.
+      that the test itself changed and the profile is stale, and
+    * every one of *variants* (the node ids pytest collected for the
+      function: one per parametrization, fixture parameter or inheriting
+      class) was profiled.  Their distributions can differ arbitrarily, so
+      a variant's profile vouches for that variant only.
+
+    The variance returned is the largest over *variants*.  When there is an
+    entry for the function but it cannot be used, *problem* says why.
     """
-    if "variance_tuned" in properties or "bounds" not in properties:
-        return
-    params = _tuned_entry_for(func)
-    variance = _tuned_variance_for(func)
-    if params is None or variance is None:
-        return
-    name = getattr(func, "__qualname__", repr(func))
-    if params.get("method") != "maurer_pontil":
-        warnings.warn(
-            f"Ignoring the tuned variance for {name}: it was not computed with the "
-            "distribution-free method. Re-run pytest --stochastic-tune.",
-            stacklevel=4,
+    if "bounds" not in properties:
+        return None, None
+    entry = _tuned_entry_for(func)
+    if entry is None:
+        return None, None
+    if entry.get("method") != "maurer_pontil":
+        return None, "it was not computed with the distribution-free method"
+    declared = tuple(float(v) for v in properties["bounds"])  # type: ignore[union-attr]
+    try:
+        stored = tuple(float(v) for v in entry.get("bounds"))  # type: ignore[union-attr]
+    except (TypeError, ValueError):
+        stored = None
+    if stored != declared:
+        return None, "the declared bounds changed since tuning"
+    stored_variants = entry.get("variants")
+    if not isinstance(stored_variants, Mapping):
+        return None, "it does not record which tests were profiled"
+    profiled = cast("Mapping[str, Any]", stored_variants)
+    values: list[float] = []
+    for variant in variants:
+        value = profiled.get(variant)
+        if isinstance(value, bool) or not isinstance(value, (int, float)):
+            return None, f"{variant} has not been profiled"
+        if not (math.isfinite(value) and value > 0):
+            return None, f"the profile of {variant} is not a usable variance"
+        values.append(float(value))
+    if not values:
+        return None, None
+    return max(values), None
+
+
+def _warn_tuned_variance_ignored(func: Any, problem: str) -> None:
+    """Warn, pointing at the test's definition, that its profile is unusable."""
+    message = (
+        f"Ignoring the tuned variance for {getattr(func, '__qualname__', func)}: {problem}. "
+        "Re-run pytest --stochastic-tune."
+    )
+    code = getattr(func, "__code__", None)
+    if code is None:
+        warnings.warn(message, stacklevel=3)
+    else:
+        warnings.warn_explicit(
+            message, UserWarning, code.co_filename, code.co_firstlineno, module=func.__module__
         )
+
+
+def _set_plan(test: Any, plan: TestPlan) -> None:
+    """Make *plan* the one the decorated *test* runs with."""
+    test._stochastic_plan = plan
+    test._stochastic_bound = plan.bound
+    test._stochastic_n = plan.n_max
+
+
+def apply_tuned_variance(test: Any, variants: Iterable[str]) -> None:
+    """Size the decorated *test* with the tuned variance of its *variants*.
+
+    The decorator alone cannot tell which tests a function will be collected
+    as, so a freshly decorated function never uses a tuned variance.  The
+    pytest plugin calls this once collection has established the node ids
+    (*variants*) the function stands for; the tuned variance is then applied
+    only if :func:`_tuned_variance` accepts it for all of them.  Otherwise
+    the test keeps the plan built from its declarations alone and warns when
+    it runs.
+
+    Repeated calls accumulate: the plan always covers every variant seen.
+    """
+    seen: set[str] = test._stochastic_variants
+    seen.update(variants)
+    base: TestPlan = test._stochastic_base_plan
+    variance, problem = _tuned_variance(test._stochastic_original, base.properties, sorted(seen))
+    test._stochastic_tuned_problem = problem
+    if variance is None:
+        _set_plan(test, base)
         return
-    stored_bounds = params.get("bounds")
-    if stored_bounds is not None:
-        declared = tuple(float(v) for v in properties["bounds"])  # type: ignore[union-attr]
-        if tuple(float(v) for v in stored_bounds) != declared:  # type: ignore[union-attr]
-            warnings.warn(
-                f"Ignoring the tuned variance for {name}: the declared bounds changed "
-                "since tuning. Re-run pytest --stochastic-tune.",
-                stacklevel=4,
-            )
-            return
+    properties = dict(base.properties)
     properties["variance_tuned"] = variance
+    _set_plan(test, build_plan(base.config, properties, sequential=base.sequential))
 
 
 def _pytest_signature(func: Any) -> inspect.Signature:
@@ -241,15 +255,21 @@ def stochastic_test(
     )
 
     def decorator(func: Any) -> Any:
-        # Enrich declared properties with tuned variance if available.
-        properties = dict(config.declared_properties)
-        _load_tuned_variance(func, properties)
-
-        # Select the best bound, size the test, and split the error budgets.
-        plan = build_plan(config, properties, sequential=sequential)
+        # Select the best bound, size the test, and split the error budgets
+        # from the declarations alone.  (A tuned variance is applied later,
+        # by apply_tuned_variance, once it is known which tests the function
+        # is collected as.)
+        base_plan = build_plan(config, dict(config.declared_properties), sequential=sequential)
 
         @functools.wraps(func)
         def wrapper(*args: Any, **kwargs: Any) -> None:
+            # Never leave the result of an earlier call (e.g. of another
+            # parametrization) behind if this one raises.
+            wrapper._stochastic_result = None  # type: ignore[attr-defined]
+            problem = wrapper._stochastic_tuned_problem  # type: ignore[attr-defined]
+            if problem is not None:
+                _warn_tuned_variance_ignored(func, problem)
+            plan = wrapper._stochastic_plan  # type: ignore[attr-defined]
             result = run_test(func, plan, seed=seed, args=args, kwargs=kwargs)
             wrapper._stochastic_result = result  # type: ignore[attr-defined]
             if not result.passed:
@@ -262,10 +282,12 @@ def stochastic_test(
 
         # Attach metadata for introspection / plugin use.
         setattr(wrapper, STOCHASTIC_TEST_MARKER, config)
-        wrapper._stochastic_plan = plan  # type: ignore[attr-defined]
-        wrapper._stochastic_bound = plan.bound  # type: ignore[attr-defined]
-        wrapper._stochastic_n = plan.n_max  # type: ignore[attr-defined]
         wrapper._stochastic_original = func  # type: ignore[attr-defined]
+        wrapper._stochastic_base_plan = base_plan  # type: ignore[attr-defined]
+        wrapper._stochastic_variants = set()  # type: ignore[attr-defined]
+        wrapper._stochastic_tuned_problem = None  # type: ignore[attr-defined]
+        wrapper._stochastic_result = None  # type: ignore[attr-defined]
+        _set_plan(wrapper, base_plan)
         return wrapper
 
     return decorator
@@ -344,6 +366,7 @@ def distributional_test(
     def decorator(func: Any) -> Any:
         @functools.wraps(func)
         def wrapper(*args: Any, **kwargs: Any) -> None:
+            wrapper._distributional_result = None  # type: ignore[attr-defined]
             rng, actual_seed = make_rng(seed)
             samples = collect_samples(func, n_samples, rng, args, kwargs)
 

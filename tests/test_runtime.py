@@ -509,8 +509,21 @@ class TestRunTest:
         def raise_error(_):
             raise KeyError("boom")
 
+        def pytest_fail(_):
+            pytest.fail("invariant broken")
+
+        def pytest_skip(_):
+            pytest.skip("resource gone")
+
         monkeypatch.setattr(runtime, "_next_chunk", lambda *_: size)
-        for problem in (raise_error, lambda v: v + 5.0, lambda v: float("nan")):
+        problems = (
+            raise_error,
+            pytest_fail,  # pytest's outcomes are BaseExceptions, not Exceptions
+            pytest_skip,
+            lambda v: v + 5.0,
+            lambda v: float("nan"),
+        )
+        for problem in problems:
             result = run_test(make(problem), plan, seed=5)
             assert (result.passed, result.n) == (True, stop)
 
@@ -530,6 +543,57 @@ class TestRunTest:
         monkeypatch.setattr(runtime, "_next_chunk", lambda *_: size)
         with pytest.raises(PropertyViolationError, match=f"Sample {stop - 1} "):
             run_test(sampler, plan, seed=5)
+
+    @pytest.mark.parametrize("size", [1, 2, 50, 10**6])
+    @pytest.mark.parametrize(
+        ("outcome", "exception"),
+        [(pytest.fail, pytest.fail.Exception), (pytest.skip, pytest.skip.Exception)],
+    )
+    def test_pytest_outcome_before_the_stopping_point_propagates_unchanged(
+        self, monkeypatch, size, outcome, exception
+    ):
+        """pytest.fail() / pytest.skip() inside the sampled function keep
+        their meaning (they are not wrapped), whatever the batching."""
+        import pytest_stochastic.runtime as runtime
+
+        plan = _plan()
+        stop = run_test(lambda rng: rng.random(), plan, seed=5).n
+        calls = {"n": 0}
+
+        def sampler(rng):
+            calls["n"] += 1
+            if calls["n"] == stop - 1:
+                outcome("on purpose")
+            return rng.random()
+
+        monkeypatch.setattr(runtime, "_next_chunk", lambda *_: size)
+        with pytest.raises(exception, match="on purpose"):
+            run_test(sampler, plan, seed=5)
+
+    def test_keyboard_interrupt_is_never_held_back(self, monkeypatch):
+        import pytest_stochastic.runtime as runtime
+
+        def sampler(rng):
+            raise KeyboardInterrupt
+
+        monkeypatch.setattr(runtime, "_next_chunk", lambda *_: 50)
+        with pytest.raises(KeyboardInterrupt):
+            run_test(sampler, _plan(), seed=5)
+
+    def test_outcome_is_bit_for_bit_independent_of_batching(self, monkeypatch):
+        """Decimal-valued samples with the mean on the decision threshold:
+        rounding ties are common, and neither the verdict nor the reported
+        estimate may depend on the (timing-driven) batch size."""
+        import pytest_stochastic.runtime as runtime
+
+        plan = _plan(tol=0.1, failure_prob=1e-3)
+        for seed in range(60):
+            outcomes = set()
+            for size in (1, 7, 17, 10**6):
+                monkeypatch.setattr(runtime, "_next_chunk", lambda *_, size=size: size)
+                r = run_test(lambda rng: rng.integers(4, 9) / 10, plan, seed=seed)
+                outcomes.add((r.passed, r.n, r.estimate))
+            assert len(outcomes) == 1, (seed, outcomes)
 
     def test_out_of_bounds_sample_raises(self):
         plan = _plan()

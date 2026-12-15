@@ -38,6 +38,21 @@ events, so it costs nothing in validity; it makes the verdict inside the
 indifference zone (where neither hypothesis holds) the one the fixed-*n*
 rule would give.
 
+Hypotheses next to the edge of the support
+------------------------------------------
+With declared ``bounds``, a hypothesis whose boundary sits on the edge of
+the support is refuted by a single sample: "the mean of a ``[0, 1]``-valued
+statistic is 0" is false the moment one sample is positive.  That inference
+is exact, but stopping on it would decide tests in the indifference zone on
+almost no evidence (an error rate of 0.2% would fail a test of "0 within
+1%" as soon as an early sample happened to be an error).  The hypotheses
+actually tested are therefore kept away from the edge: a boundary is never
+closer to the edge of the support behind it than to the decision threshold
+``expected -/+ tol`` in front of it (see :func:`bad_regions` and
+:func:`ok_nulls`).  Both adjustments *enlarge* the hypothesis being
+rejected, so both guarantees continue to hold -- for a slightly larger set
+of distributions than promised.
+
 Test supermartingales
 ---------------------
 Every e-process here is a one-sided test of ``H: mean <= m`` on oriented,
@@ -81,13 +96,9 @@ __all__ = [
     "OneSidedEProcess",
     "SequentialTest",
     "bad_regions",
+    "ok_nulls",
     "passes_tolerance_rule",
 ]
-
-#: Relative slack used to snap a null mean onto a declared bound, so that
-#: floating-point noise in ``expected -/+ 2 tol`` cannot turn a boundary
-#: hypothesis into a vacuous one.
-_SNAP_RTOL = 1e-12
 
 #: Safety margin (in nats) added to every evidence threshold so that
 #: accumulated floating-point error can only make the test more conservative.
@@ -116,8 +127,31 @@ class _Family:
             return u - self.penalty[None, :]
         # Catoni-type influence function, odd and non-decreasing.
         au = np.abs(u)
-        poly = au * au / 2.0 if self.p == 2.0 else au**self.p / self.p
-        return np.sign(u) * np.log1p(au + poly) - self.penalty[None, :]
+        if au.max() > _CATONI_LARGE:
+            log_term = _log1p_poly_large(au, self.p)
+        else:
+            poly = au * au / 2.0 if self.p == 2.0 else au**self.p / self.p
+            log_term = np.log1p(au + poly)
+        return np.sign(u) * log_term - self.penalty[None, :]
+
+
+#: Beyond this ``|u|`` the Catoni influence function is evaluated in a form
+#: that cannot overflow (``|u|^p`` would, from about 1e154 for p = 2).
+_CATONI_LARGE = 1e100
+
+
+def _log1p_poly_large(au: np.ndarray, p: float) -> np.ndarray:
+    """``log(1 + au + au^p / p)`` without overflow for huge ``au``.
+
+    For large arguments the sum is factored as
+    ``(au^p / p) * (1 + p au^(1-p) + p au^-p)``.
+    """
+    big = au > _CATONI_LARGE
+    small = np.where(big, 0.0, au)
+    out = np.log1p(small + small**p / p)
+    huge = au[big]
+    out[big] = p * np.log(huge) - math.log(p) + np.log1p(p * huge ** (1.0 - p) + p * huge**-p)
+    return out
 
 
 def _geometric_weights(j: int) -> np.ndarray:
@@ -146,14 +180,16 @@ def _betting_family(y_min: float, y_max: float, gap: float, variance: float | No
     half; this costs them a few percent more samples in the high-variance
     regime, where samples are needed by the hundred anyway.
     """
-    lam_max = 1.0 / -y_min
+    # (Any bet up to 1 / |y_min| is valid; the ceiling only keeps the grid
+    # finite when the null is a denormal away from the edge of the support.)
+    lam_max = min(1.0 / -y_min, 1e300)
     worst_var = (y_max - y_min) ** 2 / 4.0
     v_hi = worst_var if variance is None else min(variance, worst_var)
     lam_lo = gap / (v_hi + gap * gap)
     if lam_lo >= lam_max:
         lambdas = np.array([lam_max / 2.0, lam_max])
     else:
-        j = min(12, max(2, 1 + math.ceil(math.log2(lam_max / lam_lo))))
+        j = min(12, max(2, 1 + math.ceil(math.log2(lam_max) - math.log2(lam_lo))))
         lambdas = np.geomspace(lam_lo, lam_max, j)
         lambdas[-1] = lam_max  # exact cap (geomspace may be off by an ulp)
     weights = np.full(len(lambdas), 0.5 / (len(lambdas) - 1))
@@ -223,6 +259,8 @@ class OneSidedEProcess:
         self.log_value = 0.0
         # Set when the null sits on (or beyond) the edge of the declared
         # support, so one sample strictly beyond it refutes the hypothesis.
+        # The null is used exactly as given: moving it onto a nearby bound
+        # would test a different (smaller) hypothesis.
         self._degenerate = False
         self._refuted = False
 
@@ -233,11 +271,6 @@ class OneSidedEProcess:
         bounds = properties.get("bounds")
         if bounds is not None:
             a, b = (float(v) for v in bounds)  # type: ignore[union-attr]
-            snap = _SNAP_RTOL * max(1.0, abs(a), abs(b))
-            if abs(m - a) <= snap:
-                m = a
-            elif abs(m - b) <= snap:
-                m = b
             # Oriented support: y = sign * (x - m).
             y_min, y_max = (a - m, b - m) if sign == 1 else (m - b, m - a)
             if y_min >= 0.0:
@@ -285,8 +318,12 @@ class OneSidedEProcess:
             columns = []
             with np.errstate(divide="ignore"):
                 for i, family in enumerate(self._families):
-                    cumulative = family.increments(y).cumsum(axis=0)
-                    cumulative += self._log_wealth[i]
+                    # Fold the carried wealth into the first increment so the
+                    # additions happen in the same order however the stream
+                    # is split into chunks (bit-for-bit identical results).
+                    cumulative = family.increments(y)
+                    cumulative[0] += self._log_wealth[i]
+                    np.cumsum(cumulative, axis=0, out=cumulative)
                     self._log_wealth[i] = cumulative[-1].copy()
                     columns.append(cumulative + self._log_weights[i])
                 stacked = columns[0] if len(columns) == 1 else np.concatenate(columns, axis=1)
@@ -306,29 +343,77 @@ def _logsumexp_rows(a: np.ndarray) -> np.ndarray:
     return safe_peak + np.log(np.exp(a - safe_peak[:, None]).sum(axis=1))
 
 
+def _support(config: TestConfig) -> tuple[float, float]:
+    """The declared range of the samples (infinite when none is declared)."""
+    if config.bounds is None:
+        return -math.inf, math.inf
+    return float(config.bounds[0]), float(config.bounds[1])
+
+
 def bad_regions(config: TestConfig) -> list[tuple[float, int]]:
-    """Boundaries of the BAD region(s) used for early passes.
+    """Boundaries of the BAD region(s) rejected to declare an early pass.
 
     Each entry is ``(m, sign)``: ``sign=+1`` denotes the region
     ``mean <= m`` and ``sign=-1`` the region ``mean >= m``.  The boundary is
-    ``expected -/+ 2 tol``, except that when the declared bounds put that
-    point outside the support -- leaving no admissible distribution there to
-    reject -- it is pulled back to halfway between the bound and the
-    decision threshold ``expected -/+ tol``.  This only makes an early pass
-    harder to obtain (the tested region grows), and keeps a pass from being
-    declared without evidence.
+    ``expected -/+ 2 tol``, moved towards the decision threshold
+    ``expected -/+ tol`` where necessary so that it is no closer to the edge
+    of the declared support than to that threshold::
+
+        upper boundary = min(expected + 2 tol, midpoint(expected + tol, b))
+
+    (and the mirror image below).  Without this, a BAD region touching the
+    edge would be refuted by a single sample short of the bound, and the
+    test would pass on no evidence to speak of.  The adjustment makes the
+    tested region larger, so an early pass still certifies that the mean is
+    not ``2 tol`` off -- and a little more.  A region lying entirely outside
+    the support (``expected + tol >= b``) contains no distribution and is
+    left alone: the first sample disposes of it.
     """
     mu0, tol = config.expected, config.tol
-    lo, hi = mu0 - 2.0 * tol, mu0 + 2.0 * tol
-    if config.bounds is not None:
-        a, b = (float(v) for v in config.bounds)
-        if lo < a and mu0 - tol > a:
-            lo = (a + (mu0 - tol)) / 2.0
-        if hi > b and mu0 + tol < b:
-            hi = (b + (mu0 + tol)) / 2.0
-    if config.side == "two-sided":
-        return [(lo, 1), (hi, -1)]
-    return [(lo, 1)] if config.side == "greater" else [(hi, -1)]
+    a, b = _support(config)
+    regions: list[tuple[float, int]] = []
+    if config.side in ("two-sided", "greater"):
+        lo, threshold = mu0 - 2.0 * tol, mu0 - tol
+        if threshold > a:
+            lo = max(lo, (a + threshold) / 2.0)
+        regions.append((lo, 1))
+    if config.side in ("two-sided", "less"):
+        hi, threshold = mu0 + 2.0 * tol, mu0 + tol
+        if threshold < b:
+            hi = min(hi, (b + threshold) / 2.0)
+        regions.append((hi, -1))
+    return regions
+
+
+def ok_nulls(config: TestConfig) -> list[tuple[float, int]]:
+    """One-sided hypotheses rejected to declare an early failure.
+
+    One entry per BAD region, in the order of :func:`bad_regions`, with the
+    same ``(m, sign)`` convention: to fail in the direction of a region the
+    test rejects the half of OK facing away from it, ``mean >= expected``
+    (``sign=-1``) for a failure from below and ``mean <= expected``
+    (``sign=+1``) for a failure from above.
+
+    When ``expected`` lies within ``tol`` of the edge of the support behind
+    that hypothesis, the hypothesis is widened to the midpoint between the
+    edge and the decision threshold::
+
+        failure from above rejects  mean <= max(expected, midpoint(a, expected + tol))
+
+    Otherwise ``expected == a`` would make "mean <= expected" collapse to
+    "every sample equals a", which one stray sample refutes.  Widening the
+    hypothesis keeps the false-failure guarantee (it now covers every mean
+    up to the midpoint) and requires real evidence that the mean is beyond
+    the tolerance before the test fails.
+    """
+    mu0, tol = config.expected, config.tol
+    a, b = _support(config)
+    nulls: list[tuple[float, int]] = []
+    if config.side in ("two-sided", "greater"):
+        nulls.append((min(mu0, (b + (mu0 - tol)) / 2.0), -1))
+    if config.side in ("two-sided", "less"):
+        nulls.append((max(mu0, (a + (mu0 + tol)) / 2.0), 1))
+    return nulls
 
 
 def passes_tolerance_rule(estimate: np.ndarray | float, config: TestConfig) -> np.ndarray:
@@ -364,16 +449,18 @@ class SequentialTest:
         beta: float,
     ) -> None:
         self._config = config
-        mu0 = config.expected
+        mu0, tol = config.expected, config.tol
         regions = bad_regions(config)
         self._pass: list[OneSidedEProcess | None] = []
         self._fail: list[OneSidedEProcess] = []
-        for m, sign in regions:
-            gap = max(abs(mu0 - m), config.tol)
-            # Rejecting "the mean is in this BAD region" ...
-            self._pass.append(OneSidedEProcess(m, sign, gap, properties))
-            # ... versus rejecting OK in the direction of that region.
-            self._fail.append(OneSidedEProcess(mu0, -sign, gap, properties))
+        for (bad, sign), (ok, ok_sign) in zip(regions, ok_nulls(config), strict=True):
+            # Rejecting "the mean is in this BAD region", designed for a
+            # mean at the expected value ...
+            self._pass.append(OneSidedEProcess(bad, sign, max(abs(mu0 - bad), tol), properties))
+            # ... versus rejecting OK in the direction of that region,
+            # designed for a mean 2 tol off.
+            far = mu0 - sign * 2.0 * tol
+            self._fail.append(OneSidedEProcess(ok, ok_sign, max(abs(far - ok), tol), properties))
         # A two-sided OK hypothesis is rejected through the average of the
         # two one-sided e-processes (itself an e-process for mean == mu0).
         self._fail_offset = math.log(len(self._fail))
@@ -406,7 +493,11 @@ class SequentialTest:
         if n == 0:
             return None, 0
 
-        running_sum = self._sum + np.cumsum(x)
+        # Carry the running sum into the first term so that the additions
+        # happen in the same order however the stream is split into chunks.
+        running_sum = x.copy()
+        running_sum[0] += self._sum
+        np.cumsum(running_sum, out=running_sum)
         running_mean = running_sum / (self.n + np.arange(1, n + 1))
         rule = passes_tolerance_rule(running_mean, self._config)
 

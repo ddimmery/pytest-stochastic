@@ -17,6 +17,7 @@ import math
 from typing import Any
 
 import numpy as np
+import pytest
 from scipy import stats as sp_stats
 
 from pytest_stochastic.bounds import _bentkus_n, _catoni_n, _median_of_means_n
@@ -337,6 +338,82 @@ class TestSequentialCalibration:
             lambda rng: float(np.clip(rng.normal(0.6, 0.1), 0, 1)),
             seed=10000,
         )
+
+    @staticmethod
+    def _sequential_rate(config, mean, verdict, alpha, beta, trials=300, horizon=1000):
+        """How often the sequential stage alone returns *verdict* when the
+        samples are two-point on the declared bounds with the given mean
+        (the most adversarial law for a bounded statistic)."""
+        from pytest_stochastic.sequential import SequentialTest
+
+        a, b = config.bounds
+        rng = np.random.default_rng([trials, horizon, int(1e6 * (mean - a) / (b - a))])
+        hits = 0
+        for _ in range(trials):
+            x = np.where(rng.random(horizon) < (mean - a) / (b - a), b, a).astype(float)
+            test = SequentialTest(config, dict(config.declared_properties), alpha, beta)
+            hits += test.update(x)[0] == verdict
+        return hits / trials
+
+    def test_expected_on_the_edge_of_the_support(self):
+        """ "The error rate is 0, within 2%": "mean == 0" on [0, 1] is
+        disproved by the first error, but a failure must rest on evidence
+        that the rate is beyond the tolerance.  The false-failure guarantee
+        therefore extends to every rate up to half the tolerance."""
+        from pytest_stochastic.sequential import ok_nulls
+
+        slack = 3 * math.sqrt(0.05 * 0.95 / 300)
+        for side in ("two-sided", "less"):
+            config = self._config(expected=0.0, tol=0.02, bounds=(0.0, 1.0), side=side)
+            boundary = ok_nulls(config)[-1][0]
+            assert boundary == pytest.approx(0.01)
+            for rate in (0.002, boundary):
+                rate_failed = self._sequential_rate(config, rate, "fail", self.ALPHA, self.BETA)
+                assert rate_failed <= self.ALPHA + slack
+
+    def test_bad_region_touching_the_edge_of_the_support(self):
+        """expected + 2 tol == 1 on [0, 1]: "mean >= 1" is disproved by the
+        first sample below 1, but a pass must rest on evidence that the mean
+        is not far above the tolerance.  The false-pass guarantee therefore
+        extends down to the midpoint between the threshold and the bound."""
+        from pytest_stochastic.sequential import bad_regions
+
+        slack = 3 * math.sqrt(0.05 * 0.95 / 300)
+        for side in ("two-sided", "less"):
+            config = self._config(expected=0.9, tol=0.05, bounds=(0.0, 1.0), side=side)
+            boundary = bad_regions(config)[-1][0]
+            assert boundary == pytest.approx(0.975)
+            for mean in (boundary, 0.99):
+                rate_passed = self._sequential_rate(config, mean, "pass", self.ALPHA, self.BETA)
+                assert rate_passed <= self.BETA + slack
+
+    def test_guarantees_do_not_depend_on_the_scale_or_offset_of_the_data(self):
+        """The same test expressed in other units -- a tiny range, a huge
+        offset -- must keep its guarantees.  Hypotheses a small but genuine
+        distance inside the range must not be mistaken for hypotheses *on*
+        its edge (which a single sample refutes): a tolerance for that
+        confusion that is not relative to the range breaks exactly here."""
+        from pytest_stochastic.sequential import bad_regions
+
+        slack = 3 * math.sqrt(0.05 * 0.95 / 300)
+        for scale, offset in ((1.0, 0.0), (1e-11, 0.0), (0.01, 2e9)):
+            a, b = offset, offset + scale
+            # Claim true, with the expected value 5% into the range.
+            near_ok = self._config(
+                expected=offset + 0.05 * scale, tol=0.1 * scale, bounds=(a, b), side="less"
+            )
+            rate_failed = self._sequential_rate(
+                near_ok, near_ok.expected, "fail", self.ALPHA, self.BETA
+            )
+            assert rate_failed <= self.ALPHA + slack
+            # Claim false, with the mean on the boundary of the BAD region.
+            near_bad = self._config(
+                expected=offset + 0.5 * scale, tol=0.245 * scale, bounds=(a, b)
+            )
+            boundary = bad_regions(near_bad)[0][0]
+            assert boundary == pytest.approx(offset + 0.1275 * scale, rel=1e-12)
+            rate_passed = self._sequential_rate(near_bad, boundary, "pass", self.ALPHA, self.BETA)
+            assert rate_passed <= self.BETA + slack
 
     def test_indifference_zone_follows_the_tolerance_rule(self):
         """Between OK and BAD neither guarantee applies, but the verdict

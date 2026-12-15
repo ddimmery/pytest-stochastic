@@ -223,9 +223,6 @@ def _anderson_n(tol: float, failure_prob: float, **props: object) -> int:
 
 # -- Bounds that use where the mean sits inside [a, b] ----------------------
 
-#: Relative slack for snapping a rescaled mean onto 0 or 1.
-_UNIT_SNAP = 1e-12
-
 
 def _unit_tail_events(tol: float, props: dict[str, object]) -> list[tuple[float, float]]:
     """Tail events the fixed-n rule must control, on the unit interval.
@@ -253,10 +250,15 @@ def _unit_tail_events(tol: float, props: dict[str, object]) -> list[tuple[float,
     expected = props["expected"]
     p0 = (float(expected) - a) / (b - a)  # type: ignore[arg-type]
 
+    # Rounding noise of a rescaled mean: a few units in the last place of the
+    # declared bounds.  Anything further from 0 or 1 is a genuine hypothesis
+    # and must not be moved onto the edge (where it would become vacuous).
+    noise = 8.0 * math.ulp(max(abs(a), abs(b))) / (b - a)
+
     def snap(p: float) -> float:
-        if abs(p) <= _UNIT_SNAP:
+        if abs(p) <= noise:
             return 0.0
-        if abs(p - 1.0) <= _UNIT_SNAP:
+        if abs(p - 1.0) <= noise:
             return 1.0
         return p
 
@@ -282,15 +284,41 @@ def _unit_tail_events(tol: float, props: dict[str, object]) -> list[tuple[float,
     events = [(p, t) for p in upper_means] + [(1.0 - p, t) for p in lower_means]
     # p == 0 means the samples are constant (no deviation possible), and
     # p + t > 1 asks for a sample mean beyond the support.
-    return [(p, t) for p, t in events if p > 0.0 and p + t <= 1.0 + _UNIT_SNAP]
+    return [(p, t) for p, t in events if p > 0.0 and p + t <= 1.0 + noise]
 
 
-def _bernoulli_kl(q: float, p: float) -> float:
-    """KL(Bernoulli(q) || Bernoulli(p)) for 0 < p < q <= 1."""
-    q = min(q, 1.0)
-    if q >= 1.0:
-        return -math.log(p)
-    return q * math.log(q / p) + (1.0 - q) * math.log((1.0 - q) / (1.0 - p))
+def _entropy_kernel(x: float) -> float:
+    """``h(x) = (1 + x) log(1 + x) - x`` for ``x >= -1``, accurately.
+
+    ``h`` is about ``x^2 / 2`` near zero, where the textbook expression
+    cancels catastrophically; there the Taylor series is summed instead.
+    """
+    if x <= -1.0:
+        return 1.0
+    if abs(x) < 1e-2:
+        # h(x) = sum_{k >= 2} (-x)^k / (k (k - 1))
+        total, power = 0.0, 1.0
+        for k in range(2, 12):
+            power *= -x
+            total += power * -x / (k * (k - 1))
+        return total
+    return (1.0 + x) * math.log1p(x) - x
+
+
+def _bernoulli_kl(p: float, t: float) -> float:
+    """KL(Bernoulli(p + t) || Bernoulli(p)) for 0 < p < p + t <= 1.
+
+    Evaluated as ``p h(t / p) + (1 - p) h(-t / (1 - p))`` with
+    ``h(x) = (1 + x) log(1 + x) - x``: both terms are non-negative, so the
+    result keeps its accuracy however small the gap ``t`` is (the plain
+    logarithms cancel to about ``t^2`` and lose every digit once ``t`` is
+    below about 1e-8).  Pinsker's inequality ``KL >= 2 t^2`` is applied as a
+    floor, so rounding can never make the exponent worse than Hoeffding's.
+    """
+    if p + t >= 1.0:
+        return max(-math.log(p), 2.0 * t * t)
+    kl = p * _entropy_kernel(t / p) + (1.0 - p) * _entropy_kernel(-t / (1.0 - p))
+    return max(kl, 2.0 * t * t)
 
 
 def _chernoff_kl_n(tol: float, failure_prob: float, **props: object) -> int:
@@ -313,7 +341,7 @@ def _chernoff_kl_n(tol: float, failure_prob: float, **props: object) -> int:
     log_term = _log_term(failure_prob, props)
     n = 1
     for p, t in _unit_tail_events(tol, props):
-        n = max(n, math.ceil(log_term / _bernoulli_kl(p + t, p)))
+        n = max(n, math.ceil(log_term / _bernoulli_kl(p, t)))
     return n
 
 
@@ -321,6 +349,11 @@ def _chernoff_kl_n(tol: float, failure_prob: float, **props: object) -> int:
 #: condition; for [0, 1]-valued summands the sharper constant e is commonly
 #: quoted.  The larger value is used so that either statement suffices.
 _BENTKUS_C = math.e**2 / 2
+
+
+#: Largest *n* at which the binomial tail can be evaluated (SciPy's
+#: ``bdtrc`` returns NaN from n = 2^31).
+_BENTKUS_MAX_N = 2**31 - 1
 
 
 def _binomial_upper_tail(k: int, n: int, p: float) -> float:
@@ -345,12 +378,20 @@ def _bentkus_n(tol: float, failure_prob: float, **props: object) -> int:
     (see :func:`_unit_tail_events`), which is what makes the bound sharp for
     means near the edge of the range.  It therefore needs the ``expected``
     value; without one it reduces to plain Hoeffding.
+
+    The binomial tail cannot be evaluated for astronomically large *n*.
+    There the sample size of the relative-entropy Chernoff bound, which
+    controls the same tail events, is returned instead: always a valid
+    answer, and the difference between the two is immaterial at that size.
     """
     if props.get("expected") is None:
         return _hoeffding_n(tol, failure_prob, **props)
     events = _unit_tail_events(tol, props)
     if not events:
         return 1
+    n_chernoff = _chernoff_kl_n(tol, failure_prob, **props)
+    if n_chernoff > _BENTKUS_MAX_N // 2:
+        return n_chernoff
     budget = math.exp(-_log_term(failure_prob, props))
 
     def holds(n: int) -> bool:
@@ -360,14 +401,14 @@ def _bentkus_n(tol: float, failure_prob: float, **props: object) -> int:
         )
 
     # Establish a verified upper bracket by doubling ...
-    hi = 1
+    lo, hi = 1, 1
     while not holds(hi):
-        hi *= 2
-        if hi > 2**40:  # pragma: no cover - unreachable for valid inputs
-            raise OverflowError("Bentkus bound inversion failed to bracket")
+        if hi >= _BENTKUS_MAX_N:  # pragma: no cover - Bentkus needs barely more than Chernoff
+            return n_chernoff
+        lo = hi + 1
+        hi = min(2 * hi, _BENTKUS_MAX_N)
 
     # ... bisect for the smallest n where the bound holds ...
-    lo = max(1, hi // 2)
     while lo < hi:
         mid = (lo + hi) // 2
         if holds(mid):
@@ -378,7 +419,7 @@ def _bentkus_n(tol: float, failure_prob: float, **props: object) -> int:
     # ... and guard against non-monotonicity of the discrete tail (parity
     # effects of the floor): soundness only requires the bound to hold at
     # the n actually used.
-    while not holds(lo):
+    while not holds(lo):  # pragma: no cover - the bracket's upper end holds
         lo += 1
     return lo
 

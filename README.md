@@ -199,9 +199,9 @@ pytest
 
 Tune mode collects 50,000 samples per test (configurable via
 `--stochastic-tune-samples`), computes a distribution-free upper confidence bound
-on the variance of each test that declares `bounds`, and persists the results. On
-subsequent runs the decorator loads the tuned variance and uses it to lower the
-worst-case sample count. (With early stopping, the *typical* sample count of a
+on the variance of each test that declares `bounds` (every parametrization is
+profiled separately), and persists the results. On subsequent runs the tuned
+variance lowers the worst-case sample count. (With early stopping, the *typical* sample count of a
 bounded test already adapts to the variance on its own, so tune mode matters
 mostly for the worst case and for `sequential=False`.)
 

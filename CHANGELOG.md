@@ -29,7 +29,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (up to 3x fewer samples than Hoeffding for means near the edge of the range).
 - **Fixtures, parametrization and test classes.** Stochastic and distributional
   tests can take any pytest arguments; everything except `rng` is resolved by
-  pytest and passed to every call. Tune mode supports them too.
+  pytest and passed to every call. Tune mode supports them too, and profiles
+  every collected test (each parametrization, fixture parameter or inheriting
+  class) separately: `.stochastic.toml` gains a `variants` table per function.
 - **Runtime checks of the declared properties.** A sample outside the declared
   `bounds` raises the new `PropertyViolationError`; `NaN` and infinite return
   values raise `ValueError`. Previously both silently voided the guarantee.
@@ -59,11 +61,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   when no `expected` value is available.
 - **A tuned variance could be used where it is not a rigorous bound**: values
   from the Gaussian-approximation method, or tuned under different `bounds`,
-  were trusted. They are now ignored with a warning (entries without
-  `method = "maurer_pontil"` must be re-tuned).
+  were trusted, and a test that merely shared its name with a profiled test in
+  another module could inherit that test's variance. A tuned variance is now
+  applied only when the entry matches the function exactly, was computed by the
+  distribution-free method under the same `bounds`, and covers every test
+  collected from the function; otherwise the test warns and uses its declared
+  properties. **Existing `.stochastic.toml` files must be re-generated** with
+  `pytest --stochastic-tune`.
 - `expected` outside the declared `bounds`, and non-finite `expected`, `atol`,
   `rtol`, `bounds`, `variance`, `sub_gaussian_param` or `moment_bound`, are
-  rejected at import time instead of producing a meaningless test.
+  rejected at import time instead of producing a meaningless test. (An
+  `expected` beyond a bound by floating-point rounding only, such as
+  `0.1 + 0.2` against `0.3`, is taken to be the bound.)
+- The verbose report of a test that raised or was skipped no longer shows the
+  details of whichever stochastic test ran before it.
 - `.stochastic.toml` is written atomically, so an interrupted tune run cannot
   leave a truncated file behind.
 - `@distributional_test(test="anderson")` raised `TypeError` on SciPy older
@@ -98,9 +109,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   significance=1e-6) now raise `ConfigurationError` at import time.
 - **Tuned-variance lookup never matched its keys** (stored keys contained a
   `.py` segment) and silently fell back to bare-function-name matching with
-  cross-module collisions. Keys are now `{module}.{qualname}`, matched exactly
-  (legacy keys still recognized; bare-name fallback only when unambiguous), and
-  non-finite tuned variances no longer crash bound selection at import.
+  cross-module collisions. Keys are now `{module}.{qualname}`, matched exactly,
+  and non-finite tuned variances no longer crash bound selection at import.
 - **`stochastic_rng` was not reproducible across runs** (it used the
   process-salted builtin `hash`); the seed is now a stable sha256 digest of the
   test node ID, matching the documented behavior.
@@ -133,6 +143,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The sample-size formulas account for `miss_prob`; at the default it does not
   bind, and `sequential=False` reproduces the classical sizes.
 - `_stochastic_n` on a decorated test is now the worst-case sample count.
+- A tuned variance takes effect when pytest collects the tests rather than at
+  import, so a decorated function called outside pytest never uses one.
 - Median-of-means and Catoni tests now require more samples than before — the
   previous sample sizes did not actually deliver the declared failure
   probability.

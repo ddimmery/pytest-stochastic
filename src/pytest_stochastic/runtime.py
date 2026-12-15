@@ -16,6 +16,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 import numpy as np
+import pytest
 
 from .bounds import _log_inv_delta, _mom_blocks_from_log, catoni_design
 from .sequential import SequentialTest, bad_regions, passes_tolerance_rule
@@ -416,6 +417,16 @@ _INITIAL_CAPACITY = 1024
 #: Clock used to pace batching (indirect so tests can substitute a fake).
 _clock = time.perf_counter
 
+#: What a call of the test function may raise that is held back until the
+#: samples drawn before it have been examined: ordinary exceptions and
+#: pytest's own outcomes (``pytest.fail()``, ``pytest.skip()``,
+#: ``pytest.xfail()``), which derive from ``BaseException``.
+_DEFERRED: tuple[type[BaseException], ...] = (
+    Exception,
+    pytest.fail.Exception,
+    pytest.skip.Exception,
+)
+
 
 def _next_chunk(drawn: int, seconds_per_sample: float, seconds_per_update: float) -> int:
     """Number of samples to draw before the next evidence check.
@@ -476,18 +487,19 @@ def run_test(
             samples = grown
 
         # Draw the batch.  A problem with one of its samples (an exception,
-        # a non-scalar, a value outside the declared bounds) is held back
-        # until the samples before it have been examined: if they already
-        # settle the test, the offending call lies beyond the stopping point
-        # and would never have been made one sample at a time.  This keeps
-        # the outcome independent of how the stream is batched.
-        error: Exception | None = None
+        # a pytest.fail() / pytest.skip(), a non-scalar, a value outside the
+        # declared bounds) is held back until the samples before it have
+        # been examined: if they already settle the test, the offending call
+        # lies beyond the stopping point and would never have been made one
+        # sample at a time.  This keeps the outcome independent of how the
+        # stream is batched.
+        error: BaseException | None = None
         got = 0
         started = _clock()
         for i in range(drawn, drawn + count):
             try:
                 samples[i] = _draw(call, i, n_max)
-            except Exception as exc:
+            except _DEFERRED as exc:
                 error = exc
                 break
             got += 1

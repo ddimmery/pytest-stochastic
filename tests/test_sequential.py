@@ -19,6 +19,7 @@ from pytest_stochastic.sequential import (
     OneSidedEProcess,
     SequentialTest,
     bad_regions,
+    ok_nulls,
     passes_tolerance_rule,
 )
 from pytest_stochastic.types import TestConfig
@@ -250,7 +251,28 @@ class TestOneSidedEProcess:
         whole = OneSidedEProcess(0.0, 1, 0.1, props).update(x)
         pieces = OneSidedEProcess(0.0, 1, 0.1, props)
         parts = [pieces.update(chunk) for chunk in np.split(x, [1, 2, 10, 137])]
-        np.testing.assert_allclose(np.concatenate(parts), whole, rtol=1e-12, atol=1e-12)
+        # Bit-for-bit: a verdict that sits exactly on a threshold must not
+        # depend on how the stream happened to be batched.
+        np.testing.assert_array_equal(np.concatenate(parts), whole)
+
+    @pytest.mark.parametrize(
+        "props",
+        [
+            {"bounds": (0.0, 1.0)},
+            {"bounds": (0.0, 1.0), "variance": 0.05},
+            {"moment_bound": (1.5, 1)},
+        ],
+    )
+    def test_chunking_is_exact_on_decimal_data(self, props):
+        """Decimal-valued samples make rounding ties common: partial sums
+        must be accumulated in stream order whatever the chunking."""
+        rng = np.random.default_rng(3)
+        x = rng.integers(0, 11, size=500) / 10
+        whole = OneSidedEProcess(0.3, 1, 0.1, props).update(x)
+        for size in (1, 3, 17):
+            pieces = OneSidedEProcess(0.3, 1, 0.1, props)
+            parts = [pieces.update(x[i : i + size]) for i in range(0, len(x), size)]
+            np.testing.assert_array_equal(np.concatenate(parts), whole)
 
     def test_null_on_the_support_edge_is_refuted_by_one_sample(self):
         """H: mean <= 0 with X in [0, 1] forces X == 0 a.s."""
@@ -261,13 +283,53 @@ class TestOneSidedEProcess:
         # The refutation is permanent.
         assert process.update(np.zeros(2))[-1] == np.inf
 
-    def test_null_mean_is_snapped_onto_a_bound(self):
-        """0.1 + 0.2 != 0.3 in floating point; the edge case must still fire."""
-        process = OneSidedEProcess(0.1 + 0.2, -1, 0.1, {"bounds": (0.0, 0.3)})
-        assert process.null_mean == 0.3
-        # H: mean >= 0.3 on [0, 0.3]; a sample exactly at 0.3 is no evidence.
-        assert process.update(np.array([0.3]))[0] == 0.0
-        assert process.update(np.array([0.29]))[0] == np.inf
+    @pytest.mark.parametrize(
+        ("bounds", "null_mean"),
+        [
+            ((0.0, 1.0), 1e-13),  # a hair inside a unit range
+            ((0.0, 1e-11), 1e-13),  # a tiny range: 1% of the way in
+            ((2e9, 2e9 + 10.0), 2e9 + 0.001),  # a large offset
+        ],
+    )
+    def test_null_near_the_edge_is_not_moved_onto_it(self, bounds, null_mean):
+        """H: mean <= m with m just inside the support is a real hypothesis.
+        Treating it as "mean <= a" would let one sample refute it -- with
+        probability far above the budget when the mean really is m."""
+        a, b = bounds
+        process = OneSidedEProcess(null_mean, 1, (b - a) / 10, {"bounds": bounds})
+        assert process.null_mean == null_mean
+        # Exact one-step check for the extreme law on {a, b} with mean m.
+        q = (null_mean - a) / (b - a)
+        fresh = lambda: OneSidedEProcess(null_mean, 1, (b - a) / 10, {"bounds": bounds})  # noqa: E731
+        expectation = _one_step_expectation(fresh, np.array([a, b]), np.array([1 - q, q]))
+        assert expectation <= 1.0 + 1e-9
+        # ... and the top of the range is strong but finite evidence.
+        assert 0.0 < process.update(np.array([b]))[0] < np.inf
+
+    def test_denormal_distance_from_the_edge(self):
+        with np.errstate(all="raise", under="ignore"):
+            process = OneSidedEProcess(5e-324, 1, 0.1, {"bounds": (0.0, 1.0)})
+            log_e = process.update(np.array([0.0, 0.5]))
+        assert not np.isnan(log_e).any()
+
+    def test_huge_samples_do_not_overflow(self):
+        """An absurd outlier is overwhelming evidence, not a NaN."""
+        props = {"variance": 1.0, "moment_bound": (1.5, 1.0), "sub_gaussian_param": 1.0}
+        x = np.array([0.1, 1e200, -0.3, -1e200, 1e300])
+        with np.errstate(all="raise", under="ignore"):
+            log_e = OneSidedEProcess(0.0, 1, 0.1, props).update(x)
+        assert np.isfinite(log_e).all()
+        assert log_e[1] > 100 and log_e[3] < log_e[2]
+
+    def test_huge_argument_matches_the_plain_formula(self):
+        """The overflow-safe branch is the same function, not an approximation."""
+        from pytest_stochastic.sequential import _log1p_poly_large
+
+        au = np.array([0.0, 0.5, 3.0, 1e120, 1e150])
+        for p in (2.0, 1.5, 1.01):
+            np.testing.assert_allclose(
+                _log1p_poly_large(au, p), np.log1p(au + au**p / p), rtol=1e-14
+            )
 
     def test_hypothesis_implied_by_bounds_is_never_refuted(self):
         """H: mean <= 1.5 with X in [0, 1] is certain; no evidence can exist."""
@@ -333,6 +395,84 @@ class TestBadRegions:
             # ... and never reaches into the region where the rule passes.
             assert lo <= expected - tol or lo <= 0.0
             assert hi >= expected + tol or hi >= 1.0
+
+    def test_boundary_on_the_edge_is_pulled_back(self):
+        """expected + 2 tol == b exactly: "mean >= b" would be refuted by a
+        single sample below b."""
+        regions = bad_regions(_config(expected=0.9, tol=0.05, bounds=(0.0, 1.0)))
+        assert regions[1] == (pytest.approx(0.975), -1)
+        regions = bad_regions(_config(expected=0.02, tol=0.01, bounds=(0.0, 1.0)))
+        assert regions[0] == (pytest.approx(0.005), 1)
+
+    def test_boundary_never_hugs_the_edge(self):
+        """The boundary keeps at least as far from the edge as from the
+        decision threshold, so no hypothesis is (nearly) degenerate."""
+        rng = np.random.default_rng(0)
+        for _ in range(500):
+            a, width = rng.normal(0, 5), rng.uniform(0.1, 10)
+            b = a + width
+            expected = rng.uniform(a, b)
+            tol = rng.uniform(0.001, 0.6) * width
+            config = _config(expected=expected, tol=tol, bounds=(a, b))
+            (lo, _), (hi, _) = bad_regions(config)
+            if expected - tol > a:
+                assert lo - a >= ((expected - tol) - lo) * (1 - 1e-9) > 0
+            if expected + tol < b:
+                assert b - hi >= (hi - (expected + tol)) * (1 - 1e-9) > 0
+
+    def test_boundary_is_continuous_in_the_tolerance(self):
+        """No jump as expected + 2 tol crosses the bound."""
+        his = [
+            bad_regions(_config(expected=0.9, tol=tol, bounds=(0.0, 1.0)))[1][0]
+            for tol in (0.05 - 1e-9, 0.05, 0.05 + 1e-9)
+        ]
+        assert max(his) - min(his) < 1e-8
+
+
+class TestOkNulls:
+    def test_interior_expected_is_tested_as_is(self):
+        config = _config(expected=0.5, tol=0.05, bounds=(0.0, 1.0))
+        assert ok_nulls(config) == [(0.5, -1), (0.5, 1)]
+        assert ok_nulls(_config(side="greater")) == [(0.5, -1)]
+        assert ok_nulls(_config(side="less")) == [(0.5, 1)]
+
+    def test_without_bounds(self):
+        assert ok_nulls(_config(expected=0.0, tol=1.0, variance=1.0)) == [(0.0, -1), (0.0, 1)]
+
+    def test_aligned_with_bad_regions(self):
+        """Entry i is the hypothesis rejected to fail towards BAD region i."""
+        for side in ("two-sided", "greater", "less"):
+            config = _config(side=side, bounds=(0.0, 1.0))
+            regions, nulls = bad_regions(config), ok_nulls(config)
+            assert [sign for _, sign in nulls] == [-sign for _, sign in regions]
+
+    def test_expected_on_the_lower_edge(self):
+        """ "mean <= 0" on [0, 1] would mean "always 0"; the hypothesis is
+        widened halfway to the threshold."""
+        config = _config(expected=0.0, tol=0.01, bounds=(0.0, 1.0))
+        assert ok_nulls(config) == [(0.0, -1), (pytest.approx(0.005), 1)]
+
+    def test_expected_on_the_upper_edge(self):
+        config = _config(expected=1.0, tol=0.05, bounds=(0.0, 1.0))
+        assert ok_nulls(config) == [(pytest.approx(0.975), -1), (1.0, 1)]
+
+    def test_expected_within_tol_of_the_edge(self):
+        config = _config(expected=0.004, tol=0.01, bounds=(0.0, 1.0), side="less")
+        assert ok_nulls(config) == [(pytest.approx(0.007), 1)]
+
+    def test_widened_null_contains_the_claim_and_stops_short_of_the_threshold(self):
+        rng = np.random.default_rng(1)
+        for _ in range(500):
+            a, width = rng.normal(0, 5), rng.uniform(0.1, 10)
+            b = a + width
+            expected = rng.choice([a, b, rng.uniform(a, b)])
+            tol = rng.uniform(0.001, 0.6) * width
+            config = _config(expected=expected, tol=tol, bounds=(a, b))
+            (down, _), (up, _) = ok_nulls(config)
+            assert expected - tol < down <= expected <= up < expected + tol
+            # At least as far from the edge behind it as from the threshold.
+            assert b - down >= (down - (expected - tol)) * (1 - 1e-9)
+            assert up - a >= ((expected + tol) - up) * (1 - 1e-9)
 
 
 class TestToleranceRule:
@@ -516,11 +656,52 @@ class TestSequentialTest:
 
     def test_expected_on_the_support_edge(self):
         """Claim "mean == 0" on [0, 1]: all-zero data passes once the upper
-        BAD region is rejected, and a single positive sample fails."""
+        BAD region is rejected; a failure needs evidence that the mean is
+        beyond the tolerance, not merely one positive sample."""
         config = _config(expected=0.0, tol=0.05, bounds=(0.0, 1.0))
         zeros = SequentialTest(config, self.PROPS, 1e-6, 1e-3)
         decision, used = zeros.update(np.zeros(2000))
         assert decision == "pass"
         assert used > 10  # the upper region still needs real evidence
         positive = SequentialTest(config, self.PROPS, 1e-6, 1e-3)
-        assert positive.update(np.array([0.5]))[0] == "fail"
+        assert positive.update(np.array([0.5]))[0] is None
+        decision, used = positive.update(np.full(50, 0.5))
+        assert decision == "fail"
+        assert used < 20
+
+    def test_one_stray_sample_does_not_fail_a_test_at_the_edge(self):
+        """ "Error rate is 0 within 1%": an early error among a few dozen
+        samples puts the running mean over the tolerance, but is no evidence
+        that the error rate exceeds it."""
+        config = _config(expected=0.0, tol=0.01, bounds=(0.0, 1.0))
+        test = SequentialTest(config, self.PROPS, 1e-8, 1e-3)
+        x = np.zeros(2000)
+        x[10] = 1.0
+        decision, used = test.update(x)
+        assert decision == "pass"
+        assert used > 200  # the running mean had to come back under 1%
+
+    def test_samples_short_of_the_bound_do_not_pass_a_test_at_the_edge(self):
+        """expected + 2 tol == b: any sample below b refutes "mean >= b", but
+        two of them among 32 say little about a mean of, say, 0.98 -- even
+        though they bring the running mean inside the tolerance."""
+        config = _config(expected=0.9, tol=0.05, bounds=(0.0, 1.0))
+        test = SequentialTest(config, self.PROPS, 1e-8, 0.05)
+        x = np.ones(3000)
+        x[30:32] = 0.0
+        decision, used = test.update(x)
+        assert decision == "fail"
+        assert used > 100
+
+    @pytest.mark.parametrize("seed", range(40))
+    def test_decision_is_bit_for_bit_independent_of_chunking(self, seed):
+        """Decimal data with the mean on the decision threshold: rounding
+        ties are frequent, so any chunk-dependent arithmetic shows up."""
+        rng = np.random.default_rng(seed)
+        x = rng.integers(4, 9, size=1500) / 10  # mean 0.6 == expected + tol
+        config = _config(expected=0.5, tol=0.1, bounds=(0.0, 1.0))
+        reference = _run(SequentialTest(config, self.PROPS, 5e-4, 5e-4), x)
+        for chunk in (1, 7, 17, 256):
+            test = SequentialTest(config, self.PROPS, 5e-4, 5e-4)
+            assert _run(test, x, chunk=chunk) == reference
+            assert test.mean == pytest.approx(float(np.mean(x[: test.n])), abs=1e-12)

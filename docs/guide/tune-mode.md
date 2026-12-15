@@ -18,12 +18,25 @@ pytest
 
 ## How It Works
 
-1. **Profiling:** Each `@stochastic_test` function is called 50,000 times (configurable) to collect samples
+1. **Profiling:** Each collected `@stochastic_test` test is called 50,000 times (configurable) to collect samples
 2. **Variance UCB:** An upper confidence bound on the true variance is computed &mdash; distribution-free when the test declares `bounds`
 3. **Persistence:** Results are written to `.stochastic.toml` in the pytest root directory
-4. **Automatic loading:** On subsequent runs, the decorator loads the tuned variance and adds it to the declared properties as `variance_tuned`, which enables the variance-aware bounds (Catoni and tuned Bernstein) and informs early stopping
+4. **Automatic loading:** On subsequent runs, once pytest has collected the tests, the plugin adds the tuned variance to the declared properties as `variance_tuned`, which enables the variance-aware bounds (Catoni and tuned Bernstein) and informs early stopping
 
 Fixtures and test methods are supported: tune mode calls the test function exactly as a normal run would.
+
+### One profile per test
+
+A decorated function can be collected as several tests &mdash; one per parametrization, per value of a parametrized fixture, per class that inherits it &mdash; and these can have entirely different distributions. Tune mode therefore profiles every collected test separately and stores each profile under the test's pytest node ID:
+
+```python
+@pytest.mark.parametrize("noise", [0.01, 1.0])
+@stochastic_test(expected=0.0, atol=0.05, bounds=(-1, 1))
+def test_estimator(rng, noise):  # two tests, two profiles
+    return noise * rng.uniform(-1, 1)
+```
+
+A run sizes the function with the largest tuned variance among the tests it collects, and only if **every** one of them has a profile. A parametrization added after tuning has an unknown variance, so the function then falls back to its declared properties and warns until it is re-tuned.
 
 ## The Variance UCB
 
@@ -43,13 +56,16 @@ which is exact only for Gaussian data &mdash; it is recorded with `method = "chi
 
 ### When a tuned variance is used
 
-A tuned variance changes what the test guarantees, so the decorator uses it only when it is a rigorous bound for the test as currently written:
+A tuned variance changes what the test guarantees, so it is used only when it is a rigorous bound for the test as currently written:
 
 - the test declares `bounds`,
-- the stored value was computed with the distribution-free method (`method = "maurer_pontil"`), and
-- the declared bounds are the ones the test had when it was tuned.
+- the stored value was computed with the distribution-free method (`method = "maurer_pontil"`),
+- the declared bounds are the ones the test had when it was tuned, and
+- every test collected from the function has been profiled (see above).
 
-Otherwise the entry is ignored with a warning asking you to re-tune. In particular a Gaussian-approximation value is recorded for your information but never used to size a test: for non-Gaussian data it can understate the variance, and the test would silently lose its guarantee.
+Otherwise the entry is ignored and the test warns, when it runs, that it should be re-tuned. In particular a Gaussian-approximation value is recorded for your information but never used to size a test: for non-Gaussian data it can understate the variance, and the test would silently lose its guarantee.
+
+The tuned variance is applied by the pytest plugin, which knows what was collected. A decorated function called directly, outside pytest, always uses its declared properties.
 
 The default confidence level is $\alpha = 10^{-8}$. Because a tuned test fails spuriously either when its concentration bound fails (probability $\leq$ `failure_prob`) or when the UCB missed the true variance (probability $\leq \alpha$), the total flakiness of a tuned test is at most `failure_prob` $+\ \alpha$.
 
@@ -88,13 +104,17 @@ n_tune_samples = 50000
 observed_range = [0.000012, 0.999987]
 tuned_at = "2026-02-22T15:30:00+00:00"
 variance = 0.09973
+
+[tests."tests.test_example.test_uniform_mean"."variants"]
+"tests/test_example.py::test_uniform_mean" = 0.09973
 ```
 
-Each entry records:
+There is one entry per test function, keyed by its fully qualified name `{module}.{qualname}`. Each entry records:
 
 | Field | Description |
 |-------|-------------|
-| `variance` | Upper confidence bound on the true variance |
+| `variants` | Upper confidence bound on the true variance of each profiled test, by pytest node ID |
+| `variance` | The largest of those (for reference; a run looks up the tests it collects) |
 | `observed_range` | `[min, max]` of observed samples |
 | `n_tune_samples` | Number of samples used for tuning |
 | `tuned_at` | ISO 8601 timestamp of when tuning was run |
@@ -104,7 +124,7 @@ Each entry records:
 
 ### Merging Behavior
 
-Re-running `--stochastic-tune` merges results with existing data. Tests not included in the current run keep their previous tuned parameters.
+Re-running `--stochastic-tune` merges results with existing data. Tests not included in the current run keep their previous profiles, so a single test or parametrization can be re-tuned on its own (`pytest --stochastic-tune -k ...`). If a function's `bounds` have changed, its old profiles are discarded: they describe a different test.
 
 ## How Tuned Parameters Improve Tests
 
@@ -137,6 +157,7 @@ Re-tune when:
 
 - You change the test function's implementation
 - You update the distribution being tested
+- You add a parametrization, or rename or move a test (the run warns that a test has not been profiled)
 - You want tighter bounds after a code change
 
 ```bash
@@ -151,4 +172,6 @@ Run tuning locally or in a dedicated CI job, then commit the results. Normal CI 
 
 ## Test Key Matching
 
-Tuned parameters are matched to tests by key. Tune mode stores each test under the fully qualified name of its function &mdash; `{module}.{qualname}`, e.g. `tests.test_example.test_uniform_mean` &mdash; and the decorator looks up exactly that key at import time. Keys written by older versions (derived from pytest node IDs, containing a `.py` segment) are still recognized. As a last resort, a bare function-name match is accepted only when it is unambiguous across all stored keys.
+A profile is matched to a test in two steps, both exact. The entry is found by the fully qualified name of the test function &mdash; `{module}.{qualname}`, e.g. `tests.test_example.test_uniform_mean` &mdash; and, within it, the profile by the test's pytest node ID, e.g. `tests/test_example.py::test_uniform_mean[0.01]`. Nothing looser is accepted: a test that merely shares a name with a profiled one has its own distribution, and borrowing a variance would void its guarantee.
+
+Node IDs are relative to the pytest root directory, the same directory `.stochastic.toml` lives in. Files written by versions that did not record `variants` are ignored (with the re-tune warning).

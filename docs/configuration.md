@@ -53,9 +53,12 @@ n_tune_samples = 50000
 observed_range = [0.000012, 0.999987]
 tuned_at = "2026-02-22T15:30:00+00:00"
 variance = 0.09973
+
+[tests."tests.test_module.test_function_name"."variants"]
+"tests/test_module.py::test_function_name" = 0.09973
 ```
 
-Keys are the fully qualified test-function name (`{module}.{qualname}`). See [Tune Mode](guide/tune-mode.md) for field meanings.
+Keys are the fully qualified test-function name (`{module}.{qualname}`); `variants` holds one variance bound per collected test (each parametrization has its own), by pytest node ID. See [Tune Mode](guide/tune-mode.md) for field meanings.
 
 ### Version Control
 

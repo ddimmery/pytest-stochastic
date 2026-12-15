@@ -132,6 +132,26 @@ class TestValidateAndBuildConfig:
         assert config.expected == expected
 
     @pytest.mark.parametrize(
+        ("expected", "bounds", "clamped"),
+        [
+            (0.1 + 0.2, (0.0, 0.3), 0.3),  # 0.30000000000000004
+            (3 * 0.1, (0.0, 0.3), 0.3),
+            (-1e-17, (0.0, 1.0), 0.0),
+            (1e9 + 1e-6, (0.0, 1e9), 1e9),
+        ],
+    )
+    def test_expected_outside_bounds_by_rounding_noise_means_the_bound(
+        self, expected, bounds, clamped
+    ):
+        config = validate_and_build_config(expected=expected, atol=0.05, bounds=bounds)
+        assert config.expected == clamped
+
+    @pytest.mark.parametrize(("expected", "bounds"), [(0.3 + 1e-12, (0.0, 0.3)), (-1e-12, (0, 1))])
+    def test_expected_genuinely_outside_bounds_still_raises(self, expected, bounds):
+        with pytest.raises(InvalidPropertyError, match="outside the declared bounds"):
+            validate_and_build_config(expected=expected, atol=0.05, bounds=bounds)
+
+    @pytest.mark.parametrize(
         "kwargs",
         [
             {"bounds": (0.0, float("inf"))},

@@ -145,8 +145,8 @@ class TestChernoffKL:
         # upper tail at 1 - p0); the false-pass event is the upper tail at
         # p0 - 2t.  n is set by the smaller exponent.
         p0, t, delta = 0.9, 0.05, 1e-4
-        kl_ok = _bernoulli_kl(1 - p0 + t, 1 - p0)
-        kl_bad = _bernoulli_kl(p0 - 2 * t + t, p0 - 2 * t)
+        kl_ok = _bernoulli_kl(1 - p0, t)
+        kl_bad = _bernoulli_kl(p0 - 2 * t, t)
         n = _chernoff_kl_n(t, delta, bounds=(0.0, 1.0), expected=p0, side="greater")
         assert n == math.ceil(math.log(1 / delta) / min(kl_ok, kl_bad))
 
@@ -165,6 +165,30 @@ class TestChernoffKL:
 
         with pytest.raises(InvalidPropertyError, match="outside"):
             _chernoff_kl_n(0.1, 0.01, bounds=(0.0, 1.0), expected=1.5)
+
+    @pytest.mark.parametrize("p", [0.5, 0.03, 0.99])
+    @pytest.mark.parametrize("t", [1e-3, 1e-6, 1e-9, 1e-12])
+    def test_relative_entropy_is_accurate_for_tiny_gaps(self, p, t):
+        """KL(p + t || p) ~ t^2 / (2 p (1 - p)): the two logarithms cancel
+        almost completely, which must not cost the result its digits."""
+        leading = t * t / (2 * p * (1 - p))
+        assert _bernoulli_kl(p, t) == pytest.approx(leading, rel=1e-9 + 10 * t / (p * (1 - p)))
+        assert _bernoulli_kl(p, t) >= 2 * t * t  # Pinsker
+
+    @pytest.mark.parametrize(("p", "t"), [(0.3, 0.2), (0.9, 0.05), (0.01, 0.5), (0.5, 0.004)])
+    def test_relative_entropy_matches_the_definition(self, p, t):
+        q = p + t
+        definition = q * math.log(q / p) + (1 - q) * math.log((1 - q) / (1 - p))
+        assert _bernoulli_kl(p, t) == pytest.approx(definition, rel=1e-12)
+
+    def test_relative_entropy_at_the_edge(self):
+        assert _bernoulli_kl(0.25, 0.75) == pytest.approx(math.log(4))
+
+    def test_tiny_tolerance_never_beats_hoeffding_by_rounding(self):
+        for tol in (1e-5, 1e-7, 1e-9):
+            n_kl = _chernoff_kl_n(tol, 1e-8, bounds=(0.0, 1.0), expected=0.5)
+            n_h = _hoeffding_n(tol, 1e-8, bounds=(0.0, 1.0))
+            assert 0.99 * n_h <= n_kl <= n_h
 
 
 class TestUnitTailEvents:
@@ -187,6 +211,22 @@ class TestUnitTailEvents:
             0.15, {"bounds": (0.0, 1.0), "expected": 0.3, "side": "greater"}
         )
         assert len(events) == 1
+
+    @pytest.mark.parametrize("scale", [1.0, 1e-9, 1e9])
+    def test_hypotheses_close_to_the_edge_are_kept(self, scale):
+        """Only rounding noise is snapped onto the edge.  A mean a tiny but
+        genuine distance inside the range is a real hypothesis: dropping
+        its event would size the test as if nothing could go wrong."""
+        props = {"bounds": (0.0, scale), "expected": 1e-13 * scale, "side": "less"}
+        events = _unit_tail_events(1e-14 * scale, props)
+        # claim true at 1e-13 (upper tail) and false pass at 1.2e-13 (mirrored).
+        assert [p for p, _ in events] == pytest.approx([1e-13, 1 - 1.2e-13], rel=1e-9)
+        assert _chernoff_kl_n(1e-14 * scale, 1e-8, **props) > 10**12
+
+    def test_large_offset_does_not_swallow_the_hypothesis(self):
+        props = {"bounds": (2e9, 2e9 + 10.0), "expected": 2e9 + 0.001, "side": "less"}
+        events = _unit_tail_events(1.0, props)
+        assert events[0][0] == pytest.approx(1e-4, rel=1e-3)
 
 
 class TestBentkus:
@@ -218,6 +258,18 @@ class TestBentkus:
         for p, t in _unit_tail_events(tol, props):
             tail = _binomial_upper_tail(math.floor(n * (p + t) - 1e-9), n, p)
             assert c_bentkus * tail <= budget
+
+    @pytest.mark.parametrize("tol", [1e-4, 3e-5, 1e-5, 1e-6, 1e-9])
+    @pytest.mark.parametrize("expected", [0.5, 0.01])
+    def test_tiny_tolerance_does_not_crash(self, tol, expected):
+        """The binomial tail cannot be evaluated beyond n ~ 2^31; there the
+        (always valid) relative-entropy bound takes over."""
+        props = {"bounds": (0.0, 1.0), "expected": expected}
+        n = _bentkus_n(tol, 1e-8, **props)
+        n_kl = _chernoff_kl_n(tol, 1e-8, **props)
+        assert 0.5 * n_kl < n <= 1.01 * n_kl
+        if n_kl > 2**30:
+            assert n == n_kl
 
     def test_binomial_tail_matches_scipy(self):
         from scipy import stats as sp_stats

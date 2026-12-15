@@ -1,9 +1,15 @@
 """Tune mode for stochastic tests.
 
-When ``--stochastic-tune`` is passed to pytest, each stochastic test function
-is run ``n_tune`` times (default 50,000).  The framework computes a rigorous
-upper confidence bound on the variance and persists the result to
+When ``--stochastic-tune`` is passed to pytest, each stochastic test is run
+``n_tune`` times (default 50,000).  The framework computes a rigorous upper
+confidence bound on the variance and persists the result to
 ``.stochastic.toml`` so that subsequent test runs can use tighter bounds.
+
+A decorated function can stand for several tests -- one per parametrization,
+per value of a parametrized fixture, per class inheriting it -- and each of
+them may have a different distribution.  Every collected test (*variant*,
+identified by its pytest node id) is therefore profiled separately, and a
+later run uses the tuned variance only for variants that were profiled.
 """
 
 from __future__ import annotations
@@ -13,6 +19,7 @@ import tomllib
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 from scipy import stats as sp_stats
@@ -40,6 +47,9 @@ class TuneResult:
     #: Bounds declared by the test when it was tuned (the UCB depends on
     #: them; a later change of bounds marks the entry as stale).
     bounds: tuple[float, float] | None = None
+    #: The collected test this profile belongs to (its pytest node id).
+    #: Profiles without one are stored but never applied to a test.
+    variant: str | None = None
 
 
 def compute_variance_ucb(
@@ -110,8 +120,9 @@ def tune_test(
     confidence: float = DEFAULT_TUNE_CONFIDENCE,
     seed: int | None = None,
     bounds: tuple[float, float] | None = None,
+    variant: str | None = None,
 ) -> TuneResult:
-    """Run the tuning procedure for a single test function.
+    """Run the tuning procedure for a single test.
 
     Collects n_tune samples, computes a variance UCB, and returns a
     TuneResult.  When the test declares *bounds*, the UCB is distribution-free
@@ -141,6 +152,7 @@ def tune_test(
         confidence=confidence,
         method=method,
         bounds=None if bounds is None else (float(bounds[0]), float(bounds[1])),
+        variant=variant,
     )
 
 
@@ -171,8 +183,11 @@ def _toml_path(root: Path | None = None) -> Path:
 def load_tuned_params(root: Path | None = None) -> dict[str, dict[str, object]]:
     """Load tuned parameters from .stochastic.toml.
 
-    Returns a dict mapping test keys to their tuned parameter dicts.
-    Each entry has: variance, observed_range, tuned_at, n_tune_samples.
+    Returns a dict mapping test keys (``{module}.{qualname}`` of the test
+    function) to their tuned parameter dicts.  Each entry has: variance,
+    observed_range, tuned_at, n_tune_samples, confidence, method, bounds and
+    ``variants``, a table mapping the node id of every profiled test to its
+    variance bound.
     """
     path = _toml_path(root)
     if not path.exists():
@@ -188,14 +203,61 @@ def load_tuned_params(root: Path | None = None) -> dict[str, dict[str, object]]:
     return result
 
 
+def _merge_result(entry: dict[str, Any] | None, result: TuneResult) -> dict[str, object]:
+    """Fold one tune result into the stored *entry* for its test function.
+
+    Profiles of other variants of the same function are kept as long as they
+    were made under the same declarations (method, bounds, confidence);
+    otherwise the entry starts afresh.
+    """
+    bounds = None if result.bounds is None else list(result.bounds)
+    compatible = (
+        entry is not None
+        and entry.get("method") == result.method
+        and entry.get("bounds") == bounds
+        and entry.get("confidence") == result.confidence
+    )
+    variants: dict[str, float] = {}
+    observed_range = list(result.observed_range)
+    if entry is not None and compatible and result.variant is not None:
+        stored = entry.get("variants")
+        if isinstance(stored, dict):
+            variants = {str(k): float(v) for k, v in stored.items()}
+            stored_range = entry.get("observed_range")
+            if isinstance(stored_range, list) and len(stored_range) == 2:
+                observed_range = [
+                    min(float(stored_range[0]), observed_range[0]),
+                    max(float(stored_range[1]), observed_range[1]),
+                ]
+    if result.variant is not None:
+        variants[result.variant] = result.variance
+
+    merged: dict[str, object] = {
+        # The largest bound over the profiled variants (informational: a
+        # test run looks up the variants it actually collects).
+        "variance": max(variants.values()) if variants else result.variance,
+        "observed_range": observed_range,
+        "tuned_at": result.tuned_at,
+        "n_tune_samples": result.n_tune_samples,
+        "confidence": result.confidence,
+        "method": result.method,
+    }
+    if bounds is not None:
+        merged["bounds"] = bounds
+    if variants:
+        merged["variants"] = variants
+    return merged
+
+
 def save_tuned_params(
     results: list[TuneResult],
     root: Path | None = None,
 ) -> Path:
     """Write tuned parameters to .stochastic.toml.
 
-    Merges with existing data — existing entries for different tests are
-    preserved, and entries for tests in *results* are updated.
+    Merges with existing data: entries for other test functions are
+    preserved, and so are the profiles of variants of a function that were
+    not re-tuned (provided its declarations did not change).
     """
     path = _toml_path(root)
 
@@ -204,34 +266,45 @@ def save_tuned_params(
 
     # Merge results
     for r in results:
-        entry: dict[str, object] = {
-            "variance": r.variance,
-            "observed_range": list(r.observed_range),
-            "tuned_at": r.tuned_at,
-            "n_tune_samples": r.n_tune_samples,
-            "confidence": r.confidence,
-            "method": r.method,
-        }
-        if r.bounds is not None:
-            entry["bounds"] = list(r.bounds)
-        existing[r.test_key] = entry
+        existing[r.test_key] = _merge_result(existing.get(r.test_key), r)
 
     # Write TOML manually (stdlib tomllib is read-only)
     lines = ["# Auto-generated by pytest-stochastic --stochastic-tune", ""]
 
     for test_key, params in sorted(existing.items()):
-        # TOML section: [tests."module::test_name"]
-        lines.append(f'[tests."{test_key}"]')
+        header = f"tests.{_toml_string(test_key)}"
+        lines.append(f"[{header}]")
+        tables = {k: v for k, v in params.items() if isinstance(v, dict)}
         for k, v in sorted(params.items()):
-            lines.append(f"{k} = {_toml_value(v)}")
+            if k not in tables:
+                lines.append(f"{k} = {_toml_value(v)}")
         lines.append("")
+        for name, table in sorted(tables.items()):
+            lines.append(f"[{header}.{_toml_string(name)}]")
+            for k, v in sorted(table.items()):
+                lines.append(f"{_toml_string(str(k))} = {_toml_value(v)}")
+            lines.append("")
 
     # Write-then-rename so a crash (or a concurrent reader) never sees a
     # half-written file.
     tmp_path = path.with_name(path.name + ".tmp")
-    tmp_path.write_text("\n".join(lines) + "\n")
+    tmp_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
     tmp_path.replace(path)
     return path
+
+
+def _toml_string(text: str) -> str:
+    """Format *text* as a TOML basic string (usable as a key or a value)."""
+    out = ['"']
+    for ch in text:
+        if ch in ('"', "\\"):
+            out.append("\\" + ch)
+        elif ch < " " or ch == "\x7f":
+            out.append(f"\\u{ord(ch):04x}")
+        else:
+            out.append(ch)
+    out.append('"')
+    return "".join(out)
 
 
 def _toml_value(v: object) -> str:
@@ -247,7 +320,7 @@ def _toml_value(v: object) -> str:
             return "nan"
         return repr(v)
     if isinstance(v, str):
-        return f'"{v}"'
+        return _toml_string(v)
     if isinstance(v, (list, tuple)):
         items = ", ".join(_toml_value(x) for x in v)
         return f"[{items}]"

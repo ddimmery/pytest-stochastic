@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import math
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 import pytest
@@ -230,3 +231,111 @@ class TestTomlPersistence:
         loaded = load_tuned_params(root=tmp_path)
         assert loaded["test_a"]["variance"] == pytest.approx(0.5)
         assert loaded["test_a"]["n_tune_samples"] == 5000
+
+
+def _result(key: str, variant: str | None, variance: float, **kwargs) -> TuneResult:
+    base: dict[str, Any] = {
+        "test_key": key,
+        "variance": variance,
+        "observed_range": (0.1, 0.9),
+        "n_tune_samples": 1000,
+        "tuned_at": "2026-01-01T00:00:00+00:00",
+        "bounds": (0.0, 1.0),
+        "variant": variant,
+    }
+    base.update(kwargs)
+    return TuneResult(**base)
+
+
+class TestVariants:
+    """One function, several collected tests: each gets its own profile."""
+
+    def test_tune_test_records_the_variant(self):
+        result = tune_test(
+            lambda rng: rng.random(),
+            "m.test_fn",
+            n_tune=100,
+            bounds=(0, 1),
+            variant="m.py::test_fn[a]",
+        )
+        assert result.variant == "m.py::test_fn[a]"
+
+    def test_variants_of_one_function_are_stored_side_by_side(self, tmp_path: Path):
+        save_tuned_params(
+            [
+                _result("m.test_fn", "m.py::test_fn[a]", 0.25),
+                _result("m.test_fn", "m.py::test_fn[b]", 0.01),
+            ],
+            root=tmp_path,
+        )
+        entry = load_tuned_params(root=tmp_path)["m.test_fn"]
+        assert entry["variants"] == {"m.py::test_fn[a]": 0.25, "m.py::test_fn[b]": 0.01}
+        # The headline value is the largest: never the last one written.
+        assert entry["variance"] == 0.25
+        assert entry["bounds"] == [0.0, 1.0]
+
+    def test_order_of_results_does_not_matter(self, tmp_path: Path):
+        results = [
+            _result("m.test_fn", "m.py::test_fn[a]", 0.25),
+            _result("m.test_fn", "m.py::test_fn[b]", 0.01),
+        ]
+        save_tuned_params(results, root=tmp_path)
+        forward = load_tuned_params(root=tmp_path)
+        other = tmp_path / "other"
+        other.mkdir()
+        save_tuned_params(results[::-1], root=other)
+        assert load_tuned_params(root=other) == forward
+
+    def test_retuning_one_variant_keeps_the_others(self, tmp_path: Path):
+        save_tuned_params(
+            [
+                _result("m.test_fn", "m.py::test_fn[a]", 0.25),
+                _result("m.test_fn", "m.py::test_fn[b]", 0.01),
+            ],
+            root=tmp_path,
+        )
+        save_tuned_params(
+            [_result("m.test_fn", "m.py::test_fn[a]", 0.04, observed_range=(0.0, 0.5))],
+            root=tmp_path,
+        )
+        entry = load_tuned_params(root=tmp_path)["m.test_fn"]
+        assert entry["variants"] == {"m.py::test_fn[a]": 0.04, "m.py::test_fn[b]": 0.01}
+        assert entry["variance"] == 0.04
+        assert entry["observed_range"] == [0.0, 0.9]
+
+    @pytest.mark.parametrize(
+        "change",
+        [{"bounds": (0.0, 2.0)}, {"method": "chi2_gaussian_approx"}, {"confidence": 1e-4}],
+    )
+    def test_changed_declarations_discard_the_old_profiles(self, tmp_path: Path, change):
+        """Profiles made under other bounds (or another method) say nothing
+        about the test as it is now."""
+        save_tuned_params([_result("m.test_fn", "m.py::test_fn[a]", 0.25)], root=tmp_path)
+        save_tuned_params(
+            [_result("m.test_fn", "m.py::test_fn[b]", 0.01, **change)], root=tmp_path
+        )
+        entry = load_tuned_params(root=tmp_path)["m.test_fn"]
+        assert entry["variants"] == {"m.py::test_fn[b]": 0.01}
+        assert entry["variance"] == 0.01
+
+    def test_result_without_variant_stores_no_variants(self, tmp_path: Path):
+        save_tuned_params([_result("m.test_fn", None, 0.25)], root=tmp_path)
+        entry = load_tuned_params(root=tmp_path)["m.test_fn"]
+        assert "variants" not in entry
+        assert entry["variance"] == 0.25
+
+    @pytest.mark.parametrize(
+        "variant",
+        [
+            'tests/test_m.py::test_fn[a"b]',
+            "tests/test_m.py::test_fn[C:\\dir\\file]",
+            "tests/test_m.py::test_fn[tab\there]",
+            "tests/test_m.py::test_fn[line\nbreak]",
+            "tests/test_m.py::test_fn[caf\u00e9-\u03b1]",
+            "tests/test_m.py::TestGroup::test_fn[x = 1.5 # not a comment]",
+        ],
+    )
+    def test_arbitrary_parameter_ids_round_trip(self, tmp_path: Path, variant):
+        save_tuned_params([_result('m.<locals>."quoted".test_fn', variant, 0.25)], root=tmp_path)
+        loaded = load_tuned_params(root=tmp_path)
+        assert loaded['m.<locals>."quoted".test_fn']["variants"] == {variant: 0.25}
