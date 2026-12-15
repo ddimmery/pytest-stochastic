@@ -165,5 +165,22 @@ def main():
                   f"{np.mean(costs) / np.mean(ns):9.1f} {np.mean(costs):8.0f} {passes / args.trials:5.2f}")
 
 
+def error_check(trials=300):
+    """At budgets 0.1: claims whose BAD boundary (pass side) or OK boundary
+    (fail side) sits on the healthy E f_L = 0.0325 (estimated on 4000 runs)."""
+    mu = np.mean([replicate(np.random.default_rng(10**6 + i))[2] for i in range(4000)])
+    for label, expected, want in (("BAD boundary", mu - 0.02, "pass"), ("OK boundary", mu, "fail")):
+        cfg = make_config(dict(CLAIM, expected=expected, atol=0.01, failure_prob=0.1, miss_prob=0.1))
+        bad = 0
+        for t in range(trials):
+            r = np.random.default_rng(2000 + t)
+            test = IntervalTest(cfg)
+            while (out := test.update(*replicate(r, "healthy", 0.005)[:2])) is None:
+                pass
+            bad += out == want
+        print(f"E f_L on the {label}: P({want}) = {bad / trials:.3f} (budget 0.1, {trials} trials)")
+
+
 if __name__ == "__main__":
     main()
+    error_check()

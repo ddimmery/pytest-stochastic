@@ -18,6 +18,15 @@ fail side (P(fail) must be <= 0.1)
 
 The unmodified framework (bounds only) is run on the same nulls.
 
+Because pass also requires the running estimate to satisfy the tolerance
+rule, end-to-end P(pass) at a BAD boundary is far below miss_prob whatever
+the evidence does.  The second block therefore checks the evidence itself,
+the anytime-valid core: each trial keeps sampling (MLMC allocation, never
+stopping) for ``--horizon`` replicates and records whether the combined
+pass evidence ever crossed 1/miss_prob (pass-side nulls) or the fail
+evidence ever crossed 1/failure_prob ("ok" null).  Ville's inequality says
+both rates are <= 0.1 when the declarations hold.
+
     uv run python research/efficiency/multifidelity/sim_errors.py [--trials 300]
 """
 
@@ -27,7 +36,7 @@ import argparse
 
 import numpy as np
 from common import PROBLEMS, costs, metric, plan_for
-from mf import Level, MultilevelTest, make_config, run_multilevel
+from mf import Level, MultilevelTest, alloc_mlmc, make_config, run_multilevel
 
 from pytest_stochastic.runtime import run_test
 from pytest_stochastic.sequential import bad_regions
@@ -75,7 +84,9 @@ def null_bank(name, kind, rng):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--trials", type=int, default=300)
+    ap.add_argument("--horizon", type=int, default=150)
     args = ap.parse_args()
+    crossing = []
     rng = np.random.default_rng(3)
     print(f"budgets failure_prob = miss_prob = 0.1; {args.trials} trials per row\n")
     print(f"{'problem':16} {'null':9} {'design':28} {'P(pass)':>8} {'P(fail)':>8} "
@@ -105,6 +116,20 @@ def main():
                   f"{np.mean([x == 'undecided' for x in o]):6.3f} "
                   f"{np.mean([r[2][1] for r in res]):9.1f} {np.mean([r[1] for r in res]):8.0f}",
                   flush=True)
+            # evidence crossing, no stopping
+            hits = 0
+            for t in range(args.trials):
+                test.reset()
+                r = np.random.default_rng(50_000 + t)
+                for _ in range(args.horizon):
+                    lv = alloc_mlmc(test, [C[k], C[-1]])
+                    if test.update(lv, draw(lv, r)) == "violation":
+                        break
+                    crossed = all(test.pass_done) if kind != "ok" else test.ok_rejected
+                    if crossed:
+                        hits += 1
+                        break
+            crossing.append((name, kind, lab, hits / args.trials, int(np.sum(test.counts))))
             plan = plan_for(claim)
             f = M[:, -1]
             out = [run_test(lambda rng: float(f[rng.integers(len(f))]), plan, seed=t)
@@ -114,6 +139,10 @@ def main():
                   f"{np.mean([not x.passed for x in out]):8.3f} {'':>8} {'':>6} "
                   f"{np.mean([x.n for x in out]):9.1f} {np.mean([x.n for x in out]) * C[-1]:8.0f}",
                   flush=True)
+    print(f"\nevidence crossing within {args.horizon} replicates (never stopping); "
+          "Ville bound 0.1 when the declarations hold")
+    for name, kind, lab, rate, _ in crossing:
+        print(f"{name:16} {kind:9} {lab:34} {rate:6.3f}")
 
 
 if __name__ == "__main__":
