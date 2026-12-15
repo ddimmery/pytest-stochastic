@@ -2,16 +2,16 @@
 
 Every stochastic test has a worst-case sample size $n_{\max}$: the number of samples at which the fixed-sample-size rule "pass iff the estimate is within $\varepsilon$ of `expected`" is guaranteed to honour both error budgets. pytest-stochastic computes it from the tightest applicable concentration inequality in the registry described here.
 
-With [early stopping](guide/sequential.md) (the default) most tests finish long before $n_{\max}$; the bound then acts as the cap and decides the tests that reach it. With `sequential=False` the test always draws exactly this many samples.
+With [early stopping](guide/sequential.md), which is the default, most tests finish long before $n_{\max}$. The bound is then the cap, and it decides the tests that reach it. With `sequential=False` the test always draws exactly this many samples.
 
 ## What a bound has to deliver
 
 The fixed-$n$ rule must control two kinds of event (see [the guarantees](guide/sequential.md#the-two-hypotheses)):
 
-- a **false failure**: the claim holds, yet the estimate lands $\varepsilon$ or more away on a failing side. A two-sided test has two such tails, a one-sided test one;
-- a **false pass**: the mean is off by $2\varepsilon$ or more, yet the estimate lands within $\varepsilon$ of `expected` &mdash; again a deviation of at least $\varepsilon$ from the true mean, in one direction.
+- a *false failure*: the claim holds, yet the estimate lands $\varepsilon$ or more away on a failing side. A two-sided test has two such tails, a one-sided test one;
+- a *false pass*: the mean is off by $2\varepsilon$ or more, yet the estimate lands within $\varepsilon$ of `expected`. That is again a deviation of at least $\varepsilon$ from the true mean, in one direction.
 
-So every event is "the estimator misses the true mean by $\varepsilon$ in one direction", and a bound is sound once each such tail has probability at most the **per-tail budget**
+So every event is "the estimator misses the true mean by $\varepsilon$ in one direction", and a bound is sound once each such tail has probability at most the *per-tail budget*
 
 $$\tau = \min\!\Big(\frac{\delta}{k},\; \beta\Big), \qquad L = \ln\frac{1}{\tau},$$
 
@@ -19,12 +19,7 @@ where $\delta$ is the false-failure budget, $\beta$ the false-pass budget and $k
 
 ## Bound selection
 
-For a given test, the framework:
-
-1. Filters bounds whose required properties are among the declared properties
-2. Filters bounds that support the requested test side
-3. Evaluates each remaining bound's sample size formula
-4. Selects the bound requiring the fewest samples
+For a given test, the framework keeps the bounds whose required properties were all declared and which support the requested `side`, evaluates the sample size each of them needs, and selects the one needing the fewest samples.
 
 ## Available bounds
 
@@ -112,7 +107,7 @@ For distributions satisfying the sub-Gaussian tail condition with parameter $\si
 
 The bound for heavy tails: it needs only a moment bound, no range and no tail condition.
 
-With a variance bound $\sigma^2$ &mdash; declared directly, tuned, or implied by `moment_bound=(p, M)` with $p \ge 2$ through $\sigma^2 \le M^{2/p}$ (Lyapunov) &mdash; Catoni's M-estimator (Catoni 2012) with influence function $\psi(x) = \text{sign}(x) \cdot \ln(1 + |x| + x^2/2)$ requires
+With a variance bound $\sigma^2$ (declared directly, tuned, or implied by `moment_bound=(p, M)` with $p \ge 2$ through $\sigma^2 \le M^{2/p}$, by Lyapunov's inequality), Catoni's M-estimator (Catoni 2012) with influence function $\psi(x) = \text{sign}(x) \cdot \ln(1 + |x| + x^2/2)$ requires
 
 $$n = \left\lceil 2 L \left(\frac{\sigma^2}{\varepsilon^2} + 1\right) \right\rceil,$$
 
@@ -162,7 +157,7 @@ The effect of where the mean sits in the range, for the bounds that use it (same
 
 The ordering depends on the specific parameters, which is why the framework evaluates every applicable bound rather than following a fixed preference. (A bounded distribution is always sub-Gaussian with $\sigma = (b-a)/2$, which exactly recovers Hoeffding; the sub-Gaussian bound only helps when you can certify a smaller $\sigma$.)
 
-These are worst cases. The same test with early stopping typically uses a small fraction of them &mdash; see [Early stopping](guide/sequential.md#what-determines-the-sample-count).
+These are worst cases. The same test with early stopping typically uses a small fraction of them: see [Early stopping](guide/sequential.md#what-determines-the-sample-count).
 
 ## References
 
