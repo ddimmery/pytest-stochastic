@@ -32,3 +32,4 @@ design                                 variant      cost  x base             n b
 baseline bounds                        healthy    113400    1.00                  141.8  1.00
 baseline var=(2sd)^2                   healthy      1600   70.88                    2.0  1.00
 l100 corr bounds-only                  healthy    141500    0.80            179.8/154.4  1.00  0.00  0.00  0.00
+l100 corr in (-0.1, 0.0)               healthy     17378    6.53              149.2/3.1  1.00  0.00  0.00  0.00

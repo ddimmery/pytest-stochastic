@@ -56,20 +56,18 @@ def null_bank(name, kind, rng):
     elif kind == "flatten":
         d = M[:, -1] - M[:, k]
         M[:, -1] = M[:, k] + s * d
-        M[:, : k + 1] += 0  # truncated levels unchanged so far
-        M[:, [k, -1]] += target - M[:, -1].mean()
-        M[:, :k] = M[:, [k]]  # (only level k and L are used)
+        M[:, [k, -1]] += target - M[:, -1].mean()  # (only levels k and L are used)
     elif kind == "collapse":
         far = a if sign == 1 else b
         mu = M[:, -1].mean()
         q = (mu - target) / (mu - far)
         # the most damaging collapses for the cheap test are the ones its
         # full runs are least likely to see: a fraction q of replicates
-        n_c = int(round(q * len(M)))
+        n_c = int(np.ceil(q * len(M)))
         idx = rng.choice(len(M), n_c, replace=False)
-        M[idx, -1] = far
         collapsed[idx] = True
-        M[:, -1] += target - M[:, -1].mean()  # exact boundary after rounding
+        # collapse value between `far` and mu that puts the mean exactly on target
+        M[idx, -1] = (len(M) * target - M[~collapsed, -1].sum()) / n_c
     assert np.all((M[:, [k, -1]] >= a - 1e-9) & (M[:, [k, -1]] <= b + 1e-9)), (name, kind)
     return M, cfg, claim, collapsed
 
