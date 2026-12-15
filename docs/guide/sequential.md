@@ -1,8 +1,8 @@
-# Early Stopping
+# Early stopping
 
 A fixed-sample-size test must budget for the worst case: it draws the full $n$ demanded by its concentration inequality even when the first few dozen samples already settle the question. pytest-stochastic instead accumulates evidence sample by sample and stops the moment a verdict is certified. This page explains what is guaranteed, what determines the number of samples, and why stopping early does not compromise the guarantees.
 
-## The Two Hypotheses
+## The two hypotheses
 
 A test with expected value $\mu_0$ and tolerance $\text{tol}$ distinguishes two situations:
 
@@ -20,7 +20,7 @@ Between OK and BAD lies an *indifference zone* in which either verdict is accept
 
 These are the same two guarantees a fixed-sample-size test provides once its estimator is $\text{tol}$-accurate. Early stopping keeps them and reaches the verdict sooner.
 
-### At the Edge of the Range
+### At the edge of the range
 
 With declared `bounds`, a hypothesis that touches the edge of the range is refuted by a single sample. "The error rate is 0" (`expected=0, bounds=(0, 1)`) is false the moment one error is observed; "the mean is at least 1" is false the moment one sample falls short of 1. Both inferences are exact, yet neither says whether the mean is within the tolerance &mdash; and a test that stopped on them would be deciding the indifference zone on a coincidence (an early error among the first few dozen samples puts the running mean above a 1% tolerance, whatever the true rate).
 
@@ -31,7 +31,7 @@ The hypotheses actually tested are therefore kept clear of the edge. A boundary 
 
 Both adjustments enlarge the hypothesis that has to be refuted before the test may stop, so the two promises above continue to hold as stated. In practice: a test of "error rate 0, within 1%" passes an error rate of 0.2% as reliably as the fixed-sample-size rule would, and stops with a failure only on evidence that the rate exceeds 0.5%. The adjustment applies only when `expected` lies within `tol` of a bound (for failing) or within `3 tol` of one (for passing); everywhere else the hypotheses are exactly those of the table.
 
-## What Determines the Sample Count
+## What determines the sample count
 
 The test stops with a **pass** once it has ruled out BAD, and with a **fail** once it has ruled out OK. Three things set the pace.
 
@@ -70,13 +70,13 @@ A mean in the indifference zone, close to $\mu_0 \pm \text{tol}$, is the one cas
     3. Declare what you know: tight `bounds`, and a `variance` or `sub_gaussian_param` if you can justify one.
     4. Leave `failure_prob` alone.
 
-## The Worst Case
+## The worst case
 
 Every test has a cap $n_{\max}$, computed from the tightest applicable [concentration bound](../bounds.md). If the evidence is still inconclusive after $n_{\max}$ samples, the classical fixed-sample-size rule decides. The verbose report shows both numbers (`n=157/3702`).
 
 Sharing the error budgets between the two stages costs a little: $n_{\max}$ is typically 3&ndash;5% above the sample size of the same test with `sequential=False`.
 
-## Disabling Early Stopping
+## Disabling early stopping
 
 ```python
 @stochastic_test(expected=0.5, atol=0.05, bounds=(0, 1), sequential=False)
@@ -84,7 +84,7 @@ Sharing the error budgets between the two stages costs a little: $n_{\max}$ is t
 
 The test then draws exactly the fixed sample size on every run and applies the tolerance rule. Both guarantees still hold. This is the right choice when the sample count itself must be reproducible, e.g. for benchmarking.
 
-## Why Stopping Early Is Valid
+## Why stopping early is valid
 
 Checking a classical test after every sample and stopping at the first "significant" result is not valid: given enough looks, a true hypothesis is eventually rejected. Doing this by hand &mdash; rerunning a flaky test until it passes is the everyday version &mdash; inflates error rates many times over.
 
@@ -101,7 +101,7 @@ Requiring agreement with the tolerance rule can only make the two error events r
 
 [^split]: More precisely, each error budget is split by a union bound between the sequential stage and the fixed-sample-size decision at $n_{\max}$: half of `failure_prob` to each, and nearly all of `miss_prob` to the sequential stage.
 
-### The Evidence Processes
+### The evidence processes
 
 Each process is a fixed mixture $\sum_j w_j \prod_{i \le n} \exp g_j(X_i)$ over a small grid of bet sizes $\lambda_j$, with a factor chosen per declared property so that $\mathbb{E}[\exp g_j(X)] \le 1$ under the hypothesis $\mathbb{E}[X] \le m$ (the mirror image handles $\mathbb{E}[X] \ge m$):
 

@@ -2,7 +2,7 @@
 
 The `@stochastic_test` decorator turns a scalar-returning function into a stochastic test with guaranteed error rates.
 
-## Basic Usage
+## Basic usage
 
 ```python
 from pytest_stochastic import stochastic_test
@@ -23,7 +23,7 @@ The decorator:
 3. At test time, calls your function repeatedly, checks each sample against the declared properties, and updates its evidence
 4. Stops as soon as a verdict is certified &mdash; or at $n_{\max}$, where the fixed-sample-size rule decides
 
-## What the Test Guarantees
+## What the test guarantees
 
 Let $\mu$ be the true mean of your function's return value, $\mu_0$ the `expected` value and $\text{tol}$ the tolerance. Whenever the declared distributional properties hold:
 
@@ -34,7 +34,7 @@ Let $\mu$ be the true mean of your function's return value, $\mu_0$ the `expecte
 
 For a violation smaller than $2\,\text{tol}$ neither guarantee applies; the test then passes if the estimated mean is within $\text{tol}$ of `expected` and fails otherwise. Pick the tolerance so that a deviation of $2\,\text{tol}$ is one you definitely want caught, and one much smaller than $\text{tol}$ is one you are content to accept.
 
-[Early Stopping](sequential.md) explains how both guarantees are maintained while stopping early.
+[Early stopping](sequential.md) explains how both guarantees are maintained while stopping early.
 
 ## Parameters
 
@@ -63,7 +63,7 @@ At least one of `atol` or `rtol` must be positive. When `expected=0`, you must u
 @stochastic_test(expected=3.14, atol=0.001, rtol=0.01, bounds=(0, 10))
 ```
 
-### Distributional Properties
+### Distributional properties
 
 At least one must be declared. Every guarantee is conditional on the declared properties being true, so declare only what you can justify &mdash; and prefer declarations the framework can check.
 
@@ -113,7 +113,7 @@ Set to `True` if the distribution is symmetric about its mean. Requires `bounds`
 )
 ```
 
-### Test Configuration
+### Test configuration
 
 #### `failure_prob` (float, default: 1e-8)
 
@@ -172,7 +172,7 @@ Set to `False` to disable early stopping: the test then always draws the full fi
 @stochastic_test(expected=0.5, atol=0.05, bounds=(0, 1), sequential=False)
 ```
 
-## Test Function Signature
+## Test function signature
 
 Your test function is called once per sample and must return one **finite numeric scalar**: a Python or NumPy number, or a zero-dimensional array or tensor (`np.asarray(0.3)`, a 0-d PyTorch or JAX tensor). Booleans, arrays with more than one element, `NaN` and infinities are rejected with an error that names the offending call.
 
@@ -180,7 +180,7 @@ Each call must be an independent draw from the same distribution; the guarantees
 
 ### Randomness
 
-If the function has an `rng` parameter, it receives a seeded `numpy.random.Generator` (see [RNG & Reproducibility](rng.md)):
+If the function has an `rng` parameter, it receives a seeded `numpy.random.Generator` (see [RNG & reproducibility](rng.md)):
 
 ```python
 @stochastic_test(expected=3.5, atol=0.2, bounds=(1, 6))
@@ -213,9 +213,9 @@ class TestSampler:
         return self.scale * rng.uniform(0, 1)
 ```
 
-Because fixtures are shared between the calls, a fixture that is itself random (a model trained in the fixture, say) is held *fixed* for the test: the claim tested is then about that particular object. To test the randomness of the construction itself, do the construction inside the test function. [Testing ML Training](ml-training.md) discusses the difference.
+Because fixtures are shared between the calls, a fixture that is itself random (a model trained in the fixture, say) is held *fixed* for the test: the claim tested is then about that particular object. To test the randomness of the construction itself, do the construction inside the test function. [Testing ML training](ml-training.md) discusses the difference.
 
-## How Samples Are Spent
+## How samples are spent
 
 Two things determine the cost of a test:
 
@@ -224,7 +224,7 @@ Two things determine the cost of a test:
 
 Samples are examined in small batches sized so that the bookkeeping stays negligible next to cheap test functions, while a function that takes longer than a fraction of a millisecond is examined after every single call &mdash; an expensive sample is never followed by an unnecessary one. Batching does not affect the verdict or the reported sample count.
 
-## Verbose Output
+## Verbose output
 
 With `pytest -v`, stochastic tests report how they were decided:
 

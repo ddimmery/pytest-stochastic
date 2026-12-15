@@ -1,10 +1,10 @@
-# Testing ML Training
+# Testing ML training
 
 Training a model is random twice over &mdash; in the initial weights and in the data &mdash; so "the trained model is accurate" is a claim about a distribution. A single training run can neither confirm nor refute it: `assert accuracy > 0.9` on one seed is either flaky, or made safe by a threshold so slack that it no longer catches regressions.
 
-This page shows how to state such claims as stochastic tests that are sound and cost as few training runs as possible. The complete, runnable code is in [`examples/test_training.py`](https://github.com/ddimmery/pytest-stochastic/blob/main/examples/test_training.py); it uses a small NumPy network so that it runs in a second, but nothing changes when `train` is a PyTorch or JAX loop that takes minutes.
+This page shows how to state such claims as stochastic tests that are sound and cost as few training runs as possible, and what is left when even that is too many. The complete, runnable code is in [`examples/test_training.py`](https://github.com/ddimmery/pytest-stochastic/blob/main/examples/test_training.py); it uses a small NumPy network so that it runs in a second, but nothing changes when `train` is a PyTorch or JAX loop that takes minutes.
 
-## Two Different Claims
+## Two different claims
 
 Decide first what the test is about.
 
@@ -15,7 +15,7 @@ Decide first what the test is about.
 
 The first catches bugs in the training code, including seed-dependent ones (a bad initialisation scheme, a learning rate at the edge of stability). The second is the right test for a model artifact, or when a single training run is all you can afford.
 
-## Testing the Training Procedure
+## Testing the training procedure
 
 ```python
 from pytest_stochastic import stochastic_test
@@ -99,7 +99,7 @@ The guarantees assume that calls are independent draws from one distribution. In
 - **Draw fresh data if the claim is about the data distribution.** If every call trains on the same fixed dataset, the test is about the randomness of initialisation and optimisation *given that dataset*, which is often exactly what you want; just be clear which claim you are making.
 - **Return a bounded metric.** Accuracy, AUC, an error rate, or a loss clipped to a known range. An unbounded loss needs a `variance` or `moment_bound` declaration instead.
 
-## Testing a Trained Model
+## Testing a trained model
 
 When the object under test is one model, train it once in a fixture and sample predictions:
 
@@ -136,6 +136,15 @@ The same pattern works for any per-example metric with a known range &mdash; a s
 !!! note "Sampling from a finite test set"
 
     If fresh examples cannot be generated, draw them uniformly *with replacement* from a held-out set: `i = rng.integers(len(test_set))`. The samples are then independent draws whose mean is the model's accuracy on that test set, and the test certifies exactly that quantity.
+
+## When the runs cost too much
+
+Tens of training runs is a real cost. When one run takes a few seconds, 44 of them is a slow test; when one takes hours, it is a test nobody will run. In rough order of preference:
+
+1. **Spend the error budget where it is cheap.** Raise `miss_prob` and widen the tolerance as far as you can accept (see [the table above](#how-many-runs-will-it-take)), and leave `failure_prob` alone.
+2. **Declare the run-to-run variance**, if you have measured it, with a margin. This is what takes the example from 44 runs to 6.
+3. **Test a trained model instead of the procedure.** One training run and a few hundred cheap predictions certify a claim about that model.
+4. **Fix a seed and assert on the result.** This is what is left when even a handful of runs is too many, and it is a reasonable thing to do with your eyes open. It is a regression check on one draw. It tells you the code still produces what it produced before, not that the procedure reaches the accuracy in expectation, and it can start failing on any change that shifts the random stream (a reordered call, a library upgrade), whether or not that change is a bug.
 
 ## Checklist
 

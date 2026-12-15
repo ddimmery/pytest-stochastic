@@ -1,10 +1,13 @@
-# Worked Example: Testing a Linear Regression Estimator
+# Worked example: testing a linear regression estimator
 
-This end-to-end example shows every major feature of `pytest-stochastic` on a
-realistic task: **verifying that OLS recovers the true slope of a linear
-model**. Along the way you'll see how early stopping makes even the weakest
-declaration cheap, and how declaring progressively more distributional
-properties tightens the worst case as well.
+pytest-stochastic asks you to say what you know about a test statistic and
+promises to make the most of it. This example puts numbers on that promise for
+a realistic task: **verifying that OLS recovers the true slope of a linear
+model**. The same estimator is tested three times with progressively more
+declared. A classical fixed-sample-size test needs 75,886 samples when all it
+knows is the range and 113 when it knows the sub-Gaussian parameter, for the
+same guarantee. With early stopping, even the weakest declaration turns out to
+be cheap.
 
 ## Setup
 
@@ -180,7 +183,7 @@ examples/test_ols_slope.py::test_slope_sub_gaussian PASSED
 pytest examples/test_ols_slope.py -v
 ```
 
-| Declared Properties | Fixed $n$, classical | Worst case $n_{\max}$ | Typical samples used |
+| Declared properties | Fixed $n$, classical | Worst case $n_{\max}$ | Typical samples used |
 |---|--:|--:|--:|
 | `bounds` | 75,886 (Hoeffding) | 73,076 | ~180 |
 | `bounds` + `variance` | 1,245 (Bernstein) | 153 | ~23 |
@@ -203,4 +206,4 @@ Two lessons:
 The sample counts of the last column vary a little from run to run, since
 stopping depends on the data; the worst case never changes. To see how the
 counts respond to `miss_prob` and the tolerance, read
-[Early Stopping](sequential.md).
+[Early stopping](sequential.md).

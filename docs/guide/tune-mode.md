@@ -1,12 +1,12 @@
-# Tune Mode
+# Tune mode
 
-Tune mode (`--stochastic-tune`) empirically profiles your stochastic tests to discover distributional parameters (primarily variance), then persists them to `.stochastic.toml`. On subsequent runs, the framework uses these discovered parameters to select tighter bounds and lower the worst-case sample size.
+A declared variance tightens a test, but you probably do not know the variance of your test statistic, and deriving one analytically for the sake of a unit test is overkill. Tune mode measures it instead. `pytest --stochastic-tune` profiles each stochastic test empirically, computes an upper confidence bound on its variance, and writes the result to `.stochastic.toml`. Commit that file, and subsequent runs use the bound automatically to lower the worst-case sample size.
 
 !!! note "Do you need it?"
 
     With [early stopping](sequential.md), a test that declares `bounds` already adapts to the variance of its samples as it runs, so its *typical* sample count gains little from tuning. Tune mode lowers the *worst case* $n_{\max}$ &mdash; which matters for tests that may land near the pass/fail threshold and for tests run with `sequential=False`. It profiles each test with tens of thousands of calls, so it suits cheap test functions; for expensive ones, declare a `variance` by hand if you can justify one.
 
-## Quick Start
+## Quick start
 
 ```bash
 # Run tuning
@@ -16,7 +16,7 @@ pytest --stochastic-tune
 pytest
 ```
 
-## How It Works
+## How it works
 
 1. **Profiling:** Each collected `@stochastic_test` test is called 50,000 times (configurable) to collect samples
 2. **Variance UCB:** An upper confidence bound on the true variance is computed &mdash; distribution-free when the test declares `bounds`
@@ -38,7 +38,7 @@ def test_estimator(rng, noise):  # two tests, two profiles
 
 A run sizes the function with the largest tuned variance among the tests it collects, and only if **every** one of them has a profile. A parametrization added after tuning has an unknown variance, so the function then falls back to its declared properties and warns until it is re-tuned.
 
-## The Variance UCB
+## The variance UCB
 
 The upper confidence bound ensures the discovered variance is conservative (larger than the true variance with high probability).
 
@@ -69,7 +69,7 @@ The tuned variance is applied by the pytest plugin, which knows what was collect
 
 The default confidence level is $\alpha = 10^{-8}$. Because a tuned test fails spuriously either when its concentration bound fails (probability $\leq$ `failure_prob`) or when the UCB missed the true variance (probability $\leq \alpha$), the total flakiness of a tuned test is at most `failure_prob` $+\ \alpha$.
 
-## CLI Options
+## CLI options
 
 ### `--stochastic-tune`
 
@@ -89,7 +89,7 @@ pytest --stochastic-tune --stochastic-tune-samples 100000
 
 More samples produce a tighter variance UCB but take longer.
 
-## The .stochastic.toml File
+## The .stochastic.toml file
 
 After tuning, the file looks like:
 
@@ -122,11 +122,11 @@ There is one entry per test function, keyed by its fully qualified name `{module
 | `method` | `"maurer_pontil"` (distribution-free, bounds declared) or `"chi2_gaussian_approx"` |
 | `bounds` | The bounds the test declared when it was tuned (absent if none) |
 
-### Merging Behavior
+### Merging behavior
 
 Re-running `--stochastic-tune` merges results with existing data. Tests not included in the current run keep their previous profiles, so a single test or parametrization can be re-tuned on its own (`pytest --stochastic-tune -k ...`). If a function's `bounds` have changed, its old profiles are discarded: they describe a different test.
 
-## How Tuned Parameters Improve Tests
+## How tuned parameters improve tests
 
 Consider a uniform-on-$[0,1]$ test with `bounds=(0, 1)` and no declared variance:
 
@@ -139,7 +139,7 @@ The number of samples a typical passing run uses is about 190 either way: early 
 
 ## Workflow
 
-### Initial Setup
+### Initial setup
 
 ```bash
 # 1. Write tests with bounds
@@ -151,7 +151,7 @@ git add .stochastic.toml
 git commit -m "Add tuned stochastic test parameters"
 ```
 
-### Periodic Re-tuning
+### Periodic re-tuning
 
 Re-tune when:
 
@@ -166,11 +166,11 @@ git diff .stochastic.toml  # Review changes
 git add .stochastic.toml && git commit -m "Re-tune stochastic tests"
 ```
 
-### CI Integration
+### CI integration
 
 Run tuning locally or in a dedicated CI job, then commit the results. Normal CI runs use the committed `.stochastic.toml` automatically.
 
-## Test Key Matching
+## Test key matching
 
 A profile is matched to a test in two steps, both exact. The entry is found by the fully qualified name of the test function &mdash; `{module}.{qualname}`, e.g. `tests.test_example.test_uniform_mean` &mdash; and, within it, the profile by the test's pytest node ID, e.g. `tests/test_example.py::test_uniform_mean[0.01]`. Nothing looser is accepted: a test that merely shares a name with a profiled one has its own distribution, and borrowing a variance would void its guarantee.
 

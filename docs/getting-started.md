@@ -1,4 +1,4 @@
-# Getting Started
+# Getting started
 
 ## Installation
 
@@ -23,7 +23,7 @@ The plugin registers automatically with pytest via the `pytest11` entry point. N
 - NumPy 1.24+
 - SciPy 1.10+
 
-## Your First Stochastic Test
+## Your first stochastic test
 
 Create a test file `test_example.py`:
 
@@ -49,7 +49,7 @@ pytest test_example.py -v
 test_example.py::test_uniform_mean PASSED [sequential, n=157/3702, observed=0.50796]
 ```
 
-### What Happened
+### What happened
 
 1. The `@stochastic_test` decorator validated your parameters at import time
 2. It computed the worst-case sample size ($n_{\max} = 3{,}702$) from the tightest concentration bound applicable to a variable bounded in $[0, 1]$
@@ -58,16 +58,16 @@ test_example.py::test_uniform_mean PASSED [sequential, n=157/3702, observed=0.50
 
 The report reads `n=<samples used>/<worst case>`. How early a test stops depends on the data: the clearer the verdict, the fewer samples it takes.
 
-### What the Test Guarantees
+### What the test guarantees
 
 Write $\text{tol}$ for the tolerance (here 0.05). Provided the declared properties hold (every sample really lies in $[0, 1]$):
 
 - **A correct implementation does not fail.** If the mean equals `expected`, the test fails with probability at most `failure_prob` (default $10^{-8}$).
 - **A broken implementation does not pass.** If the mean is off by $2\,\text{tol}$ or more, the test passes with probability at most `miss_prob` (default $10^{-3}$).
 
-In between &mdash; a mean that is off, but by less than $2\,\text{tol}$ &mdash; either verdict is possible; the test passes when the estimate lands within $\text{tol}$ of `expected`. Choose the tolerance so that a deviation of $2\,\text{tol}$ is one you definitely want caught. See [Early Stopping](guide/sequential.md) for the details.
+In between &mdash; a mean that is off, but by less than $2\,\text{tol}$ &mdash; either verdict is possible; the test passes when the estimate lands within $\text{tol}$ of `expected`. Choose the tolerance so that a deviation of $2\,\text{tol}$ is one you definitely want caught. See [Early stopping](guide/sequential.md) for the details.
 
-## Understanding the Parameters
+## Understanding the parameters
 
 ### `expected`
 
@@ -93,9 +93,9 @@ The largest acceptable probability of a false failure. Default is $10^{-8}$, mea
 
 The largest acceptable probability of a false pass. Default is $10^{-3}$ (or `failure_prob`, if that is larger). This is the parameter that governs how many samples a passing test uses: a larger `miss_prob` stops earlier.
 
-## Adding More Information
+## Say what you know
 
-The more you tell the framework about your distribution, the fewer samples it needs:
+You never choose a concentration inequality yourself. You state what you can justify about your test statistic, and the framework uses the tightest bound those statements support. The more you can state, the fewer samples the test can need:
 
 ```python
 @stochastic_test(
@@ -110,7 +110,9 @@ def test_uniform_mean_tight(rng):
 
 With the variance declared, the worst-case sample count drops from 3,702 to 1,361. (The number of samples a typical run uses changes little here: with `bounds` declared, early stopping already adapts to the variance it observes.) Without `bounds`, a declared `variance`, `sub_gaussian_param` or `moment_bound` is what makes the test possible at all.
 
-## Tests That Use Fixtures
+If you have no variance to declare, that is the normal case, and nobody should derive one by hand for a unit test. A test with `bounds` works without it, and [tune mode](guide/tune-mode.md) will measure a rigorous bound for you.
+
+## Tests that use fixtures
 
 A stochastic test is an ordinary pytest test: it can request fixtures, be parametrized, and live in a class. Everything except `rng` is resolved by pytest once and passed to every call:
 
@@ -127,7 +129,7 @@ def test_model_accuracy(model, rng):
     return float(model.predict(x) == y)
 ```
 
-## Distributional Tests
+## Distributional tests
 
 To test that outputs follow a specific distribution:
 
@@ -147,10 +149,10 @@ def test_standard_normal(rng):
 
 See the [@distributional_test guide](guide/distributional-test.md) for details.
 
-## Next Steps
+## Next steps
 
 - [@stochastic_test guide](guide/stochastic-test.md) &mdash; All decorator parameters and usage patterns
-- [Early Stopping](guide/sequential.md) &mdash; The guarantees, and what determines how many samples a test uses
-- [Testing ML Training](guide/ml-training.md) &mdash; Tests whose samples are training runs
-- [Concentration Bounds reference](bounds.md) &mdash; How worst-case sample sizes are computed
-- [Tune Mode](guide/tune-mode.md) &mdash; Automatically discover variance for tighter bounds
+- [Early stopping](guide/sequential.md) &mdash; The guarantees, and what determines how many samples a test uses
+- [Testing ML training](guide/ml-training.md) &mdash; Tests whose samples are training runs
+- [Concentration bounds reference](bounds.md) &mdash; How worst-case sample sizes are computed
+- [Tune mode](guide/tune-mode.md) &mdash; Automatically discover variance for tighter bounds

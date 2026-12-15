@@ -2,7 +2,7 @@
 
 The `@distributional_test` decorator tests that a function's outputs follow a specified reference distribution, using a standard goodness-of-fit test.
 
-## Basic Usage
+## Basic usage
 
 ```python
 from pytest_stochastic import distributional_test
@@ -65,7 +65,7 @@ The statistical test to use:
 @distributional_test(reference=stats.norm(0, 1), test="anderson")
 ```
 
-#### Test Details
+#### Test details
 
 **KS test** uses `scipy.stats.kstest(samples, reference.cdf)`. It compares the empirical CDF to the reference CDF and is the most commonly used option.
 
@@ -108,7 +108,7 @@ Number of samples to draw from the test function. More samples increase the test
 
 Fix the RNG seed for reproducibility. When `None`, a random seed is generated and reported on failure.
 
-## Test Function Signature
+## Test function signature
 
 Like `@stochastic_test`, your function must return a numeric scalar and can optionally accept `rng`:
 
@@ -132,7 +132,7 @@ On failure:
 Distributional test FAILED [ks, n=10000, stat=0.142, p=2.3e-08, sig=1e-06] (seed=12345)
 ```
 
-## Choosing a Test
+## Choosing a test
 
 - **Start with `"ks"`** &mdash; It is the default and works well for most continuous distributions.
 - **Use `"anderson"`** when tail behavior matters &mdash; Anderson-Darling gives more weight to the tails.

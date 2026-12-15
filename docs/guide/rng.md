@@ -1,8 +1,8 @@
-# RNG Injection & Reproducibility
+# RNG injection & reproducibility
 
 pytest-stochastic provides built-in RNG (random number generator) management for reproducible stochastic tests.
 
-## How RNG Injection Works
+## How RNG injection works
 
 If your test function's signature includes an `rng` parameter, the framework automatically injects a seeded `numpy.random.Generator`:
 
@@ -23,7 +23,7 @@ The framework:
 
 This means all calls share one RNG stream, producing a deterministic sequence for a given seed. The verdict and the reported number of samples depend only on that sequence, so a seeded test stops at the same sample with the same result on every run.
 
-## Signature Detection
+## Signature detection
 
 The framework inspects your function's signature using `inspect.signature`. If it finds a parameter named `rng`, injection is enabled:
 
@@ -40,7 +40,7 @@ def test_without_rng():
 
 You are free to use any randomness source in functions without `rng`, but reproducibility on failure then depends on your own seed management.
 
-## Fixed Seeds
+## Fixed seeds
 
 Pass `seed` to the decorator for fully deterministic tests:
 
@@ -54,7 +54,7 @@ def test_deterministic(rng):
 
 This test will produce identical results on every run, on every machine (assuming the same NumPy version).
 
-## Seed Reporting on Failure
+## Seed reporting on failure
 
 When no fixed seed is specified and a test fails, the failure message includes the seed:
 
@@ -65,7 +65,7 @@ FAILED [sequential, n=59/3702, seed=7291038456123]: observed mean 0.652 is
 
 You can reproduce the failure by adding `seed=7291038456123` to the decorator.
 
-## Seeding Other Libraries
+## Seeding other libraries
 
 When the code under test has its own source of randomness &mdash; a deep-learning framework, a simulator &mdash; derive its seed from the injected generator, so that every call is an independent draw and failures stay reproducible:
 
@@ -79,7 +79,7 @@ def test_training(rng):
 
 Never hard-code a seed *inside* the test function: every call would then return the same value, and the test would confidently certify that one number instead of the distribution.
 
-## The `stochastic_rng` Fixture
+## The `stochastic_rng` fixture
 
 For tests that don't use the `@stochastic_test` decorator but still need a seeded RNG, the plugin provides a `stochastic_rng` pytest fixture:
 
@@ -91,7 +91,7 @@ def test_custom_logic(stochastic_rng):
 
 The fixture's seed is a stable digest of the test's node ID (the first four bytes of `sha256(nodeid)`), so it is reproducible across runs and across machines without specifying a seed. (Python's builtin `hash()` would not work here &mdash; it is salted per process.)
 
-## Best Practices
+## Best practices
 
 1. **Use `rng` injection** for all stochastic tests. It ensures reproducibility without manual seed management.
 

@@ -1,10 +1,10 @@
-# Concentration Bounds Reference
+# Concentration bounds reference
 
 Every stochastic test has a worst-case sample size $n_{\max}$: the number of samples at which the fixed-sample-size rule "pass iff the estimate is within $\varepsilon$ of `expected`" is guaranteed to honour both error budgets. pytest-stochastic computes it from the tightest applicable concentration inequality in the registry described here.
 
 With [early stopping](guide/sequential.md) (the default) most tests finish long before $n_{\max}$; the bound then acts as the cap and decides the tests that reach it. With `sequential=False` the test always draws exactly this many samples.
 
-## What a Bound Has to Deliver
+## What a bound has to deliver
 
 The fixed-$n$ rule must control two kinds of event (see [the guarantees](guide/sequential.md#the-two-hypotheses)):
 
@@ -17,7 +17,7 @@ $$\tau = \min\!\Big(\frac{\delta}{k},\; \beta\Big), \qquad L = \ln\frac{1}{\tau}
 
 where $\delta$ is the false-failure budget, $\beta$ the false-pass budget and $k = 2$ for two-sided tests, $k = 1$ for one-sided ones. With `sequential=False`, $\delta$ = `failure_prob` and $\beta$ = `miss_prob`: for a two-sided test at the default budgets this is the familiar $L = \ln(2/\texttt{failure\_prob})$. With early stopping the fixed-$n$ stage receives half of each budget (the sequential stage takes the rest), i.e. $L = \ln(4/\texttt{failure\_prob})$, which raises $n_{\max}$ by a few percent.
 
-## Bound Selection
+## Bound selection
 
 For a given test, the framework:
 
@@ -26,7 +26,7 @@ For a given test, the framework:
 3. Evaluates each remaining bound's sample size formula
 4. Selects the bound requiring the fewest samples
 
-## Available Bounds
+## Available bounds
 
 ### Hoeffding
 
@@ -86,13 +86,13 @@ $$n = \left\lceil \frac{2\sigma^2 L}{\varepsilon^2} + \frac{2(b-a) L}{3\varepsil
 
 Exploits both the range and a declared variance. Its second term grows with the range, so for a variable with a wide range and a small variance Catoni (below) is usually tighter.
 
-### Bernstein (Tuned)
+### Bernstein (tuned)
 
 **Required properties:** `bounds`, `variance_tuned`
 **Sides:** two-sided, greater, less
 **Estimator:** sample mean
 
-Same formula as Bernstein, but uses the machine-discovered variance from `--stochastic-tune` instead of a user-declared variance. The tuned variance is a distribution-free upper confidence bound (Maurer-Pontil), so the resulting guarantee is $\text{failure\_prob} + \text{confidence}$ (the UCB's own failure budget, $10^{-8}$ by default). See [Tune Mode](guide/tune-mode.md).
+Same formula as Bernstein, but uses the machine-discovered variance from `--stochastic-tune` instead of a user-declared variance. The tuned variance is a distribution-free upper confidence bound (Maurer-Pontil), so the resulting guarantee is $\text{failure\_prob} + \text{confidence}$ (the UCB's own failure budget, $10^{-8}$ by default). See [Tune mode](guide/tune-mode.md).
 
 ### Sub-Gaussian
 
@@ -122,7 +122,7 @@ For `moment_bound=(p, M)` with $1 < p < 2$ (possibly infinite variance), the est
 
 $$B = \left\lceil \left(\frac{8M}{\varepsilon^p}\right)^{1/(p-1)} \right\rceil, \quad k_b = \lceil 8 L \rceil, \quad n = k_b \cdot B$$
 
-### Median-of-Means
+### Median-of-means
 
 **Required properties:** `variance`
 **Sides:** two-sided, greater, less
@@ -162,7 +162,7 @@ The effect of where the mean sits in the range, for the bounds that use it (same
 
 The ordering depends on the specific parameters, which is why the framework evaluates every applicable bound rather than following a fixed preference. (A bounded distribution is always sub-Gaussian with $\sigma = (b-a)/2$, which exactly recovers Hoeffding; the sub-Gaussian bound only helps when you can certify a smaller $\sigma$.)
 
-These are worst cases. The same test with early stopping typically uses a small fraction of them &mdash; see [Early Stopping](guide/sequential.md#what-determines-the-sample-count).
+These are worst cases. The same test with early stopping typically uses a small fraction of them &mdash; see [Early stopping](guide/sequential.md#what-determines-the-sample-count).
 
 ## References
 

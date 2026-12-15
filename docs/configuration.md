@@ -1,8 +1,8 @@
-# Configuration Reference
+# Configuration reference
 
 pytest-stochastic is configured through decorator parameters and CLI options. No `pyproject.toml` or `pytest.ini` configuration is required for basic usage.
 
-## CLI Options
+## CLI options
 
 ### `--stochastic-tune`
 
@@ -20,7 +20,7 @@ Number of samples to collect per test during tuning. Default: 50,000.
 pytest --stochastic-tune --stochastic-tune-samples 100000
 ```
 
-## Pytest Markers
+## Pytest markers
 
 The plugin registers a `stochastic` marker (visible in `pytest --markers`, compatible with `--strict-markers`) and automatically applies it to all `@stochastic_test` and `@distributional_test` functions. You can use this for filtering:
 
@@ -58,9 +58,9 @@ variance = 0.09973
 "tests/test_module.py::test_function_name" = 0.09973
 ```
 
-Keys are the fully qualified test-function name (`{module}.{qualname}`); `variants` holds one variance bound per collected test (each parametrization has its own), by pytest node ID. See [Tune Mode](guide/tune-mode.md) for field meanings.
+Keys are the fully qualified test-function name (`{module}.{qualname}`); `variants` holds one variance bound per collected test (each parametrization has its own), by pytest node ID. See [Tune mode](guide/tune-mode.md) for field meanings.
 
-### Version Control
+### Version control
 
 Commit `.stochastic.toml` to version control so all developers and CI benefit from tuned parameters. The file merges gracefully when re-tuned.
 
@@ -76,7 +76,7 @@ def test_custom(stochastic_rng):
     assert isinstance(value, float)
 ```
 
-## Verbose Output
+## Verbose output
 
 In verbose mode (`-v`), stochastic tests report how they were decided:
 
@@ -97,7 +97,7 @@ FAILED [sequential, n=59/3702, seed=12345]: observed mean 0.652 is incompatible
   with mean == 0.5 at failure_prob=1e-08 (expected=0.5, tol=0.05)
 ```
 
-## Error Handling
+## Error handling
 
 Configuration errors are raised at import time (when the decorator is applied), not at test time. This means misconfigurations surface immediately:
 
