@@ -18,7 +18,8 @@ are bounded, the estimator is bounded too:
 
 These bounds hold exactly --- no clipping needed.  The variance and
 sub-Gaussian parameter are also exact, letting us show how each
-additional declaration tightens the required sample size.
+additional declaration tightens the worst-case sample size, and how early
+stopping makes even the weakest declaration cheap.
 """
 
 import numpy as np
@@ -68,9 +69,11 @@ def _ols_slope(rng):
     return float(X_CENTERED @ y / S_XX)
 
 
-# -- Test 1: bounds only -> Hoeffding ------------------------------------------
-# Declaring just the bounds, the framework selects Hoeffding's
-# inequality, which depends only on the range (b - a) ~ 8.9.
+# -- Test 1: bounds only -------------------------------------------------------
+# Declaring just the bounds, the worst case is set by the range
+# (b - a) ~ 8.9: 73,076 samples.  But the evidence process for bounded
+# data adapts to the variance it observes, and the slope varies little
+# (s.d. ~ 0.17), so the test stops after about 180 samples.
 @stochastic_test(
     expected=TRUE_SLOPE,
     atol=0.1,
@@ -78,14 +81,15 @@ def _ols_slope(rng):
     failure_prob=1e-8,
 )
 def test_slope_bounds_only(rng):
-    """Hoeffding: the most conservative option (n = 75886)."""
+    """Bounds only: worst case 73,076 samples, typically ~180."""
     return _ols_slope(rng)
 
 
-# -- Test 2: bounds + variance -> Bernstein ------------------------------------
-# Adding the variance lets the framework use Bernstein's inequality,
-# which exploits the fact that Var(b1_hat) ~ 0.029 is much smaller
-# than the worst-case (b-a)^2/4 ~ 19.8.
+# -- Test 2: bounds + variance -------------------------------------------------
+# Declaring the variance tells the framework up front what Test 1 had to
+# learn from the data: Var(b1_hat) ~ 0.029 is far below the worst case
+# (b-a)^2/4 ~ 19.8.  The worst case drops to 153 samples (Catoni's
+# estimator) and the test typically stops after about 23.
 @stochastic_test(
     expected=TRUE_SLOPE,
     atol=0.1,
@@ -94,14 +98,15 @@ def test_slope_bounds_only(rng):
     failure_prob=1e-8,
 )
 def test_slope_bounds_and_variance(rng):
-    """Bernstein: a 61x reduction from Hoeffding (n = 1245)."""
+    """Bounds + variance: worst case 153 samples, typically ~23."""
     return _ols_slope(rng)
 
 
-# -- Test 3: sub-Gaussian parameter -> Sub-Gaussian ----------------------------
+# -- Test 3: sub-Gaussian parameter --------------------------------------------
 # Because eps is (truncated) Gaussian, b1_hat is sub-Gaussian with
 # parameter sigma / sqrt(S_XX).  This is the tightest characterization
-# and avoids the looseness of the bounded-range assumption entirely.
+# and avoids the looseness of the bounded-range assumption entirely:
+# worst case 117 samples, typically about 16.
 @stochastic_test(
     expected=TRUE_SLOPE,
     atol=0.1,
@@ -109,5 +114,5 @@ def test_slope_bounds_and_variance(rng):
     failure_prob=1e-8,
 )
 def test_slope_sub_gaussian(rng):
-    """Sub-Gaussian: a further 11x reduction (n = 113)."""
+    """Sub-Gaussian: worst case 117 samples, typically ~16."""
     return _ols_slope(rng)

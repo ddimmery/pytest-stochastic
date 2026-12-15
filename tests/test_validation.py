@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 import pytest
 
 from pytest_stochastic.types import (
@@ -95,6 +97,81 @@ class TestValidateAndBuildConfig:
     def test_symmetric_without_bounds_raises(self):
         with pytest.raises(InvalidPropertyError, match="symmetric"):
             validate_and_build_config(expected=0.5, atol=0.05, variance=1.0, symmetric=True)
+
+    def test_miss_prob_defaults_to_floor(self):
+        config = validate_and_build_config(expected=0.5, atol=0.05, bounds=(0.0, 1.0))
+        assert config.miss_prob == 1e-3
+
+    def test_miss_prob_never_stricter_than_failure_prob_by_default(self):
+        config = validate_and_build_config(
+            expected=0.5, atol=0.05, bounds=(0.0, 1.0), failure_prob=0.05
+        )
+        assert config.miss_prob == 0.05
+
+    def test_explicit_miss_prob(self):
+        config = validate_and_build_config(
+            expected=0.5, atol=0.05, bounds=(0.0, 1.0), miss_prob=1e-9
+        )
+        assert config.miss_prob == 1e-9
+
+    @pytest.mark.parametrize("miss_prob", [0.0, 1.0, -0.1])
+    def test_invalid_miss_prob(self, miss_prob):
+        with pytest.raises(InvalidPropertyError, match="miss_prob"):
+            validate_and_build_config(
+                expected=0.5, atol=0.05, bounds=(0.0, 1.0), miss_prob=miss_prob
+            )
+
+    @pytest.mark.parametrize("expected", [-0.1, 1.1])
+    def test_expected_outside_bounds_raises(self, expected):
+        with pytest.raises(InvalidPropertyError, match="outside the declared bounds"):
+            validate_and_build_config(expected=expected, atol=0.05, bounds=(0.0, 1.0))
+
+    @pytest.mark.parametrize("expected", [0.0, 1.0])
+    def test_expected_on_bounds_is_allowed(self, expected):
+        config = validate_and_build_config(expected=expected, atol=0.05, bounds=(0.0, 1.0))
+        assert config.expected == expected
+
+    @pytest.mark.parametrize(
+        ("expected", "bounds", "clamped"),
+        [
+            (0.1 + 0.2, (0.0, 0.3), 0.3),  # 0.30000000000000004
+            (3 * 0.1, (0.0, 0.3), 0.3),
+            (-1e-17, (0.0, 1.0), 0.0),
+            (1e9 + 1e-6, (0.0, 1e9), 1e9),
+        ],
+    )
+    def test_expected_outside_bounds_by_rounding_noise_means_the_bound(
+        self, expected, bounds, clamped
+    ):
+        config = validate_and_build_config(expected=expected, atol=0.05, bounds=bounds)
+        assert config.expected == clamped
+
+    @pytest.mark.parametrize(("expected", "bounds"), [(0.3 + 1e-12, (0.0, 0.3)), (-1e-12, (0, 1))])
+    def test_expected_genuinely_outside_bounds_still_raises(self, expected, bounds):
+        with pytest.raises(InvalidPropertyError, match="outside the declared bounds"):
+            validate_and_build_config(expected=expected, atol=0.05, bounds=bounds)
+
+    @pytest.mark.parametrize(
+        "kwargs",
+        [
+            {"bounds": (0.0, float("inf"))},
+            {"variance": float("inf")},
+            {"variance": float("nan")},
+            {"sub_gaussian_param": float("inf")},
+            {"moment_bound": (1.5, float("inf"))},
+            {"moment_bound": (float("inf"), 1.0)},
+        ],
+    )
+    def test_non_finite_properties_raise(self, kwargs):
+        with pytest.raises(InvalidPropertyError):
+            validate_and_build_config(expected=0.5, atol=0.05, **kwargs)
+
+    @pytest.mark.parametrize("kwargs", [{"expected": float("nan")}, {"atol": float("inf")}])
+    def test_non_finite_tolerance_inputs_raise(self, kwargs):
+        args: dict[str, Any] = {"expected": 0.5, "atol": 0.05, "bounds": (0.0, 1.0)}
+        args.update(kwargs)
+        with pytest.raises(InvalidToleranceError, match="finite"):
+            validate_and_build_config(**args)
 
     def test_valid_one_sided(self):
         config = validate_and_build_config(

@@ -6,13 +6,15 @@ Registers the plugin hooks so that functions decorated with
 
 from __future__ import annotations
 
+import functools
 import hashlib
+import inspect
 from pathlib import Path
 
 import numpy as np
 import pytest
 
-from .decorator import DISTRIBUTIONAL_TEST_MARKER, STOCHASTIC_TEST_MARKER
+from .decorator import DISTRIBUTIONAL_TEST_MARKER, STOCHASTIC_TEST_MARKER, apply_tuned_variance
 
 # Accumulated tune results for the session (written at the end).
 _tune_results: list[object] = []
@@ -74,11 +76,22 @@ def pytest_runtest_call(item: pytest.Item) -> None:
         return
 
     n_tune = item.config.getoption("stochastic_tune_samples", default=50_000)
-    # Key by module + qualname so that load-time lookup (which only knows the
-    # function object, not the nodeid) can match exactly.
+    # Entries are keyed by the function (module + qualname); within an entry
+    # every collected test -- each parametrization, fixture parameter or
+    # inheriting class -- is profiled under its own node id.
     test_key = f"{original_fn.__module__}.{original_fn.__qualname__}"
     config = getattr(obj, STOCHASTIC_TEST_MARKER)
-    result = tune_test(original_fn, test_key, n_tune=n_tune, bounds=config.bounds)
+    # Profile the function exactly as the test would call it: bound to its
+    # instance (for test methods) and with the fixtures pytest resolved.
+    instance = getattr(obj, "__self__", None)
+    bound_fn = original_fn if instance is None else original_fn.__get__(instance)
+    fixtures = {
+        name: item.funcargs[name]
+        for name in inspect.signature(obj).parameters
+        if name in item.funcargs
+    }
+    sampler = functools.partial(bound_fn, **fixtures)
+    result = tune_test(sampler, test_key, n_tune=n_tune, bounds=config.bounds, variant=item.nodeid)
     _tune_results.append(result)
 
     # Report the result
@@ -116,13 +129,29 @@ def pytest_sessionfinish(session: pytest.Session, exitstatus: int) -> None:
     _tune_results.clear()
 
 
-def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
-    """Tag stochastic and distributional tests with the ``stochastic`` marker."""
+def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item]) -> None:
+    """Tag stochastic tests and settle which of them may use a tuned variance.
+
+    Stochastic and distributional tests receive the ``stochastic`` marker.
+    Each ``@stochastic_test`` function is then told which tests it was
+    collected as, so that a tuned variance is applied only when every one of
+    them has been profiled (see :func:`~.decorator.apply_tuned_variance`).
+    """
+    collected: dict[int, tuple[object, list[str]]] = {}
     for item in items:
-        if isinstance(item, pytest.Function):
-            obj = item.obj
-            if hasattr(obj, STOCHASTIC_TEST_MARKER) or hasattr(obj, DISTRIBUTIONAL_TEST_MARKER):
-                item.add_marker(pytest.mark.stochastic)
+        if not isinstance(item, pytest.Function):
+            continue
+        obj = item.obj
+        if hasattr(obj, STOCHASTIC_TEST_MARKER) or hasattr(obj, DISTRIBUTIONAL_TEST_MARKER):
+            item.add_marker(pytest.mark.stochastic)
+        function = getattr(obj, "__func__", obj)  # unwrap bound methods
+        if hasattr(function, "_stochastic_base_plan"):
+            collected.setdefault(id(function), (function, []))[1].append(item.nodeid)
+
+    if config.getoption("stochastic_tune", default=False):
+        return  # profiling: the tests themselves do not run
+    for function, variants in collected.values():
+        apply_tuned_variance(function, variants)
 
 
 @pytest.hookimpl(hookwrapper=True)
@@ -147,10 +176,8 @@ def pytest_runtest_makereport(
         return
 
     if result is not None:
-        # Build a concise summary: [bound_name, n=..., observed=...]
-        mp_n = getattr(result, "maurer_pontil_effective_n", None)
-        mp_suffix = f", maurer_pontil_effective_n={mp_n}" if mp_n is not None else ""
-        detail = f" [{result.bound_name}, n={result.n}, observed={result.estimate:.6g}{mp_suffix}]"
+        # Concise summary: [method, n=..., observed=...]
+        detail = f" {result.detail}"
         failure_message = result.message
     elif dist_result is not None:
         detail = f" {dist_result['detail']}"

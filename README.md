@@ -12,10 +12,12 @@
 
 **Principled stochastic unit testing for pytest.**
 
-pytest-stochastic eliminates flaky stochastic tests by replacing arbitrary sample
-counts and thresholds with rigorous concentration inequalities. Declare statistical
-properties of your test, and the framework automatically selects the tightest bound,
-computes the required sample size for your flakiness budget, and runs the test.
+pytest-stochastic replaces arbitrary sample counts and thresholds in stochastic
+tests with statistical guarantees. Declare what you know about your test statistic
+and how much flakiness you can tolerate; the framework decides how many samples to
+draw, **stops as soon as the evidence is conclusive**, and guarantees both that a
+correct implementation (almost) never fails and that a broken one (almost) never
+passes.
 
 ## Why pytest-stochastic?
 
@@ -25,23 +27,36 @@ Stochastic tests are notoriously flaky. Common approaches either:
 - Use **far too many samples** "just to be safe," wasting CI time
 - Pick thresholds by **trial and error** with no statistical justification
 
-pytest-stochastic solves this by letting you specify a **failure probability**
-(e.g., 10⁻⁸) and the framework computes exactly how many samples are needed using
-the best available concentration inequality.
+pytest-stochastic lets you state the two error rates you care about instead:
+
+- `failure_prob` — how often a *correct* implementation may fail the test
+  (default 10⁻⁸: effectively never flaky), and
+- `miss_prob` — how often a *broken* implementation may pass it (default 10⁻³),
+
+and then spends exactly as many samples as the data in front of it require.
 
 ## Features
 
 - **`@stochastic_test`** — Test that a statistic's mean matches an expected value
-  within tolerance, with a mathematically guaranteed flakiness bound
+  within tolerance, with guaranteed false-failure *and* false-pass rates
+- **Early stopping** — Evidence is tracked with anytime-valid test martingales, so a
+  test stops the moment its verdict is certain: from about **7× fewer samples** than
+  a classical fixed-sample-size test when the data are as noisy as the declared
+  properties allow, to **100× fewer or more** for low-noise statistics
+- **Built for expensive samples** — When one sample is a simulation or a
+  neural-network training run, a clear pass or fail takes a handful of runs, never
+  one more than needed
+- **Automatic bound selection** — The worst-case sample count comes from the
+  tightest of nine concentration bounds (Hoeffding, Chernoff-KL, Bentkus, Bernstein,
+  tuned Bernstein, symmetric, sub-Gaussian, median-of-means, Catoni) for the
+  properties you declare
+- **Plain pytest** — Fixtures, parametrization and test classes work as usual
+- **Checked assumptions** — Samples outside the declared `bounds`, or `NaN`/`inf`,
+  fail the test instead of silently voiding the guarantee
 - **`@distributional_test`** — Test that outputs follow a reference distribution
   using KS, chi-squared, or Anderson-Darling tests
-- **Automatic bound selection** — Declare properties (bounds, variance, sub-Gaussian
-  parameter) and the framework picks the tightest inequality from a registry of
-  nine concentration bounds: Hoeffding, Bernstein, tuned Bernstein, Bentkus,
-  Anderson (symmetric), Maurer-Pontil, sub-Gaussian, median-of-means, and Catoni
-- **Tune mode** — Run `pytest --stochastic-tune` to empirically profile tests and
-  persist discovered variance to `.stochastic.toml` for tighter bounds on subsequent
-  runs
+- **Tune mode** — `pytest --stochastic-tune` profiles tests and persists a rigorous
+  variance bound to `.stochastic.toml`, lowering the worst-case sample count
 - **RNG injection** — Reproducible tests via automatic seed management and optional
   `rng` parameter injection
 
@@ -79,31 +94,75 @@ Run it:
 
 ```
 $ pytest test_example.py -v
-test_example.py::test_uniform_mean PASSED [hoeffding, n=3823, observed=0.498]
+test_example.py::test_uniform_mean PASSED [sequential, n=157/3702, observed=0.50796]
 ```
 
-The framework determined that Hoeffding's inequality is the tightest applicable
-bound, computed the required sample size (n=3823) for the default failure
-probability of 10⁻⁸, called the test function 3,823 times with a seeded RNG, and
-verified the sample mean falls within tolerance.
+The test function was called 157 times. After each call the framework updated its
+evidence, and at the 157th it could certify — with error probability at most
+10⁻³ — that the mean is neither below 0.4 nor above 0.6, so it stopped. Had the
+evidence stayed inconclusive it would have continued up to the worst-case 3,702
+samples, where a classical fixed-sample-size bound decides. A fixed-sample-size
+test of the same claim needs 3,823 samples (Hoeffding) every time.
 
-## Tighter Bounds with More Information
+What the test guarantees, given that every sample really lies in `[0, 1]`:
 
-The more you tell the framework about your distribution, the fewer samples it needs:
+- if the mean is 0.5, it fails with probability at most `failure_prob` = 10⁻⁸;
+- if the mean is off by `2 * atol` = 0.1 or more, it passes with probability at
+  most `miss_prob` = 10⁻³.
+
+## How Many Samples?
+
+A passing test needs enough evidence to rule out a mean that is off by `2 * tol`;
+how much that takes depends on `miss_prob`, on the tolerance, and on how noisy the
+samples actually are — not on `failure_prob`, which you can keep tiny for free.
+Typical sample counts for the test above:
+
+| Setting | Samples used |
+|---|--:|
+| Fixed sample size, Hoeffding | 3,823 |
+| Early stopping, `miss_prob=1e-8` | ~430 |
+| Early stopping, default `miss_prob=1e-3` | ~190 |
+| Early stopping, `miss_prob=0.05` | ~100 |
+
+Low-noise statistics stop much sooner. On the documentation's
+[worked example](https://ddimmery.github.io/pytest-stochastic/guide/example/)
+(an OLS slope with a wide range but small variance), declaring only the bounds:
+
+| | Samples |
+|---|--:|
+| Fixed sample size, Hoeffding | 75,886 |
+| Early stopping | ~180 |
+
+Declaring more (`variance`, `sub_gaussian_param`, `moment_bound`) reduces both the
+typical and the worst-case count further. `benchmarks/sample_counts.py` reproduces
+these numbers for a dozen typical tests; with *both* error rates held at 10⁻⁸ the
+reduction ranges from about 3× to over 100×.
+
+## Testing a Training Procedure
+
+When each sample is a training run, sample count is everything:
 
 ```python
-# Bounds only → Hoeffding (n = 75,886)
-@stochastic_test(expected=2.0, atol=0.1, bounds=(-2.46, 6.46))
-def test_slope_hoeffding(rng): ...
-
-# Bounds + variance → Bernstein (n = 1,245, a 61x reduction)
-@stochastic_test(expected=2.0, atol=0.1, bounds=(-2.46, 6.46), variance=0.029)
-def test_slope_bernstein(rng): ...
-
-# Sub-Gaussian parameter → Sub-Gaussian (n = 113, a further 11x reduction)
-@stochastic_test(expected=2.0, atol=0.1, sub_gaussian_param=0.172)
-def test_slope_subgaussian(rng): ...
+@stochastic_test(
+    expected=0.90,        # claim: expected held-out accuracy is at least 90% ...
+    atol=0.03,            # ... and a procedure at or below 84% must be caught
+    bounds=(0, 1),
+    side="greater",
+    failure_prob=1e-8,    # a healthy procedure essentially never fails CI
+    miss_prob=1e-2,       # a broken one slips through at most 1% of the time
+)
+def test_training_reaches_accuracy(rng):
+    model = train(seed=int(rng.integers(2**32)))
+    return evaluate(model)   # accuracy on held-out data, in [0, 1]
 ```
+
+For a procedure that reaches about 95% accuracy this stops after roughly 45
+training runs (a fixed-sample-size Hoeffding test: 10,234), and after about 6 if you
+can also declare a bound on the run-to-run variance. A procedure that has
+regressed to 70% is failed after about 20 runs. See the
+[ML training guide](https://ddimmery.github.io/pytest-stochastic/guide/ml-training/)
+for the patterns, including testing a single trained model with cheap per-example
+samples.
 
 ## Distributional Tests
 
@@ -128,7 +187,7 @@ Anderson-Darling (`"anderson"`).
 
 ## Tune Mode
 
-Automatically discover variance for tighter bounds without manual calculation:
+Automatically discover a variance bound without manual calculation:
 
 ```bash
 # Profile tests and save results to .stochastic.toml
@@ -139,10 +198,12 @@ pytest
 ```
 
 Tune mode collects 50,000 samples per test (configurable via
-`--stochastic-tune-samples`), computes an upper confidence bound on the variance
-(distribution-free when the test declares bounds), and persists the results. On
-subsequent runs, the decorator loads the tuned variance and uses Bernstein's
-inequality for tighter sample size requirements.
+`--stochastic-tune-samples`), computes a distribution-free upper confidence bound
+on the variance of each test that declares `bounds` (every parametrization is
+profiled separately), and persists the results. On subsequent runs the tuned
+variance lowers the worst-case sample count. (With early stopping, the *typical* sample count of a
+bounded test already adapts to the variance on its own, so tune mode matters
+mostly for the worst case and for `sequential=False`.)
 
 ## Documentation
 
@@ -152,6 +213,8 @@ including:
 
 - [Getting Started](https://ddimmery.github.io/pytest-stochastic/getting-started/) — Installation and your first test
 - [User Guide](https://ddimmery.github.io/pytest-stochastic/guide/stochastic-test/) — Detailed decorator usage
+- [Early Stopping](https://ddimmery.github.io/pytest-stochastic/guide/sequential/) — The guarantees and how samples are saved
+- [Testing ML Training](https://ddimmery.github.io/pytest-stochastic/guide/ml-training/) — Tests whose samples are training runs
 - [Concentration Bounds](https://ddimmery.github.io/pytest-stochastic/bounds/) — The mathematics behind sample size selection
 - [Tune Mode](https://ddimmery.github.io/pytest-stochastic/guide/tune-mode/) — Empirical profiling for tighter bounds
 - [API Reference](https://ddimmery.github.io/pytest-stochastic/api/) — Complete API documentation

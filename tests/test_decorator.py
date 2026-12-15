@@ -2,15 +2,24 @@
 
 from __future__ import annotations
 
+import warnings
+from typing import Any, ClassVar
+
+import numpy as np
 import pytest
 from scipy import stats
 
 from pytest_stochastic import distributional_test, stochastic_test
-from pytest_stochastic.decorator import DISTRIBUTIONAL_TEST_MARKER, STOCHASTIC_TEST_MARKER
+from pytest_stochastic.decorator import (
+    DISTRIBUTIONAL_TEST_MARKER,
+    STOCHASTIC_TEST_MARKER,
+    apply_tuned_variance,
+)
 from pytest_stochastic.types import (
     ConfigurationError,
     InvalidPropertyError,
     InvalidToleranceError,
+    PropertyViolationError,
 )
 
 
@@ -38,12 +47,33 @@ class TestDecoratorBasic:
         test_const()
 
     def test_deterministic_fail(self):
-        @stochastic_test(expected=0.0, atol=0.01, bounds=(0.99, 1.01), failure_prob=1e-6)
+        @stochastic_test(expected=0.5, atol=0.01, bounds=(0.0, 1.01), failure_prob=1e-6)
         def test_const():
             return 1.0
 
         with pytest.raises(AssertionError, match="FAILED"):
             test_const()
+
+    def test_expected_on_the_boundary_of_the_bounds(self):
+        """expected == a means the claim is "always a"; all-a samples must be
+        able to pass, and clearly different ones fail quickly."""
+
+        @stochastic_test(expected=0.0, atol=0.05, bounds=(0.0, 1.0), side="less")
+        def test_always_zero():
+            return 0.0
+
+        test_always_zero()
+        assert test_always_zero._stochastic_result.stopped_early
+
+        @stochastic_test(expected=0.0, atol=0.05, bounds=(0.0, 1.0), failure_prob=1e-6)
+        def test_never_zero():
+            return 0.5
+
+        # One sample would disprove "always 0", but a failure needs evidence
+        # that the mean is beyond the tolerance: a few samples, not one.
+        with pytest.raises(AssertionError, match="FAILED"):
+            test_never_zero()
+        assert 1 < test_never_zero._stochastic_result.n < 20
 
 
 class TestDecoratorMetadata:
@@ -65,6 +95,18 @@ class TestDecoratorMetadata:
         assert hasattr(test_fn, "_stochastic_bound")
         assert hasattr(test_fn, "_stochastic_n")
         assert test_fn._stochastic_n > 0
+        assert test_fn._stochastic_plan.n_max == test_fn._stochastic_n
+        assert test_fn._stochastic_plan.bound is test_fn._stochastic_bound
+
+    def test_result_attached_after_run(self):
+        @stochastic_test(expected=0.5, atol=0.05, bounds=(0, 1), seed=3)
+        def test_fn(rng):
+            return rng.random()
+
+        test_fn()
+        result = test_fn._stochastic_result
+        assert result.passed
+        assert result.n <= result.n_max == test_fn._stochastic_n
 
 
 class TestDecoratorValidation:
@@ -88,6 +130,143 @@ class TestDecoratorValidation:
             @stochastic_test(expected=0.5, atol=0.05, bounds=(1, 0))
             def test_fn(rng):
                 return rng.random()
+
+    def test_expected_outside_bounds_raises(self):
+        with pytest.raises(InvalidPropertyError, match="outside the declared bounds"):
+
+            @stochastic_test(expected=1.5, atol=0.05, bounds=(0, 1))
+            def test_fn(rng):
+                return rng.random()
+
+    def test_invalid_miss_prob_raises(self):
+        with pytest.raises(InvalidPropertyError, match="miss_prob"):
+
+            @stochastic_test(expected=0.5, atol=0.05, bounds=(0, 1), miss_prob=1.5)
+            def test_fn(rng):
+                return rng.random()
+
+
+class TestRuntimeValidation:
+    def test_sample_outside_bounds_raises(self):
+        @stochastic_test(expected=0.5, atol=0.05, bounds=(0, 1), seed=0)
+        def test_fn(rng):
+            return rng.random() + 0.5  # up to 1.5: violates the declaration
+
+        with pytest.raises(PropertyViolationError, match="outside the declared bounds"):
+            test_fn()
+
+    def test_nan_sample_raises(self):
+        @stochastic_test(expected=0.0, atol=0.1, sub_gaussian_param=1.0)
+        def test_fn():
+            return float("nan")
+
+        with pytest.raises(ValueError, match="non-finite"):
+            test_fn()
+
+    def test_zero_dim_array_return_is_accepted(self):
+        @stochastic_test(expected=0.5, atol=0.05, bounds=(0, 1), seed=0)
+        def test_fn(rng):
+            return np.asarray(rng.random())  # 0-d array, as many ML metrics are
+
+        test_fn()
+
+    def test_array_return_is_rejected(self):
+        @stochastic_test(expected=0.5, atol=0.05, bounds=(0, 1), seed=0)
+        def test_fn(rng):
+            return rng.random(3)
+
+        with pytest.raises(TypeError, match="numeric scalar"):
+            test_fn()
+
+
+class TestSequentialOption:
+    def _make(self, **kwargs):
+        calls = {"n": 0}
+
+        @stochastic_test(expected=0.5, atol=0.05, bounds=(0, 1), seed=4, **kwargs)
+        def test_fn(rng):
+            calls["n"] += 1
+            return rng.random()
+
+        return test_fn, calls
+
+    def test_sequential_is_the_default_and_saves_samples(self):
+        test_fn, calls = self._make()
+        test_fn()
+        result = test_fn._stochastic_result
+        assert result.stopped_early
+        assert calls["n"] < test_fn._stochastic_n / 5
+
+    def test_sequential_false_draws_the_fixed_sample_size(self):
+        test_fn, calls = self._make(sequential=False)
+        test_fn()
+        result = test_fn._stochastic_result
+        assert not result.stopped_early
+        assert calls["n"] == result.n == test_fn._stochastic_n
+
+    def test_sequential_false_matches_classical_hoeffding_or_better(self):
+        import math
+
+        test_fn, _ = self._make(sequential=False)
+        hoeffding = math.ceil(math.log(2 / 1e-8) / (2 * 0.05**2))
+        assert test_fn._stochastic_n <= hoeffding
+
+    def test_miss_prob_default_and_override(self):
+        default, _ = self._make()
+        assert getattr(default, STOCHASTIC_TEST_MARKER).miss_prob == 1e-3
+        loose_alpha, _ = self._make(failure_prob=0.01)
+        assert getattr(loose_alpha, STOCHASTIC_TEST_MARKER).miss_prob == 0.01
+        explicit, _ = self._make(miss_prob=1e-6)
+        assert getattr(explicit, STOCHASTIC_TEST_MARKER).miss_prob == 1e-6
+
+    def test_stricter_miss_prob_needs_more_samples(self):
+        fast, _ = self._make(miss_prob=1e-2)
+        slow, _ = self._make(miss_prob=1e-8)
+        fast()
+        slow()
+        assert fast._stochastic_result.n < slow._stochastic_result.n
+
+
+class TestSignaturePassThrough:
+    def test_rng_is_hidden_from_pytest(self):
+        import inspect
+
+        @stochastic_test(expected=0.5, atol=0.05, bounds=(0, 1))
+        def test_fn(rng):
+            return rng.random()
+
+        assert list(inspect.signature(test_fn).parameters) == []
+
+    def test_other_parameters_are_exposed(self):
+        import inspect
+
+        @stochastic_test(expected=0.5, atol=0.05, bounds=(0, 1))
+        def test_fn(self, data, rng, scale=1.0):
+            return rng.random()
+
+        assert list(inspect.signature(test_fn).parameters) == ["self", "data", "scale"]
+
+    def test_arguments_reach_the_function(self):
+        @stochastic_test(expected=2.5, atol=0.1, bounds=(2, 4), seed=1)
+        def test_fn(offset, rng):
+            return offset + rng.random()
+
+        test_fn(2.0)
+        test_fn(offset=2.0)
+        with pytest.raises(AssertionError, match="FAILED"):
+            test_fn(2.3)
+
+    def test_distributional_test_passes_arguments_through(self):
+        import inspect
+
+        @distributional_test(reference=stats.norm(3, 1), n_samples=500, seed=1)
+        def test_fn(loc, rng):
+            return rng.normal(loc, 1)
+
+        assert list(inspect.signature(test_fn).parameters) == ["loc"]
+        test_fn(3.0)
+        with pytest.raises(AssertionError, match="FAILED"):
+            test_fn(0.0)
 
 
 class TestDecoratorSides:
@@ -121,7 +300,7 @@ class TestDecoratorSides:
 
 
 class TestDecoratorWithVariance:
-    def test_bernstein_selected_with_low_variance(self):
+    def test_variance_aware_bound_selected_with_low_variance(self):
         @stochastic_test(
             expected=0.5,
             atol=0.05,
@@ -131,9 +310,30 @@ class TestDecoratorWithVariance:
             seed=42,
         )
         def test_fn(rng):
+            return 0.5 + 0.1 * float(np.clip(rng.standard_normal(), -5, 5))
+
+        @stochastic_test(expected=0.5, atol=0.05, bounds=(0, 1), failure_prob=1e-6, seed=42)
+        def test_bounds_only(rng):
             return rng.random()
 
-        assert test_fn._stochastic_bound.name == "bernstein"
+        assert test_fn._stochastic_bound.name in {"catoni", "bernstein"}
+        assert test_fn._stochastic_n < test_bounds_only._stochastic_n / 5
+        test_fn()
+
+    def test_heavy_tailed_moment_bound(self):
+        @stochastic_test(
+            expected=0.0,
+            atol=1.0,
+            moment_bound=(1.5, 1.9 / (1.9 - 1.5)),
+            failure_prob=1e-4,
+            seed=42,
+        )
+        def test_fn(rng):
+            # Symmetric Pareto(1.9): infinite variance, finite 1.5th moment.
+            return (rng.pareto(1.9) + 1.0) * rng.choice([-1.0, 1.0])
+
+        test_fn()
+        assert test_fn._stochastic_result.stopped_early
 
     def test_with_variance_only(self):
         @stochastic_test(
@@ -309,79 +509,192 @@ class TestDistributionalTestValidation:
                 return rng.normal(0, 1)
 
 
-class TestTunedVarianceMatching:
-    """Unit tests for the .stochastic.toml key-matching logic."""
+class TestTunedVariance:
+    """When a variance from .stochastic.toml may size a test.
 
-    def _with_tuned(self, monkeypatch, tuned):
-        import pytest_stochastic.decorator as dec
+    A decorated function can be collected as several tests (parametrized,
+    inherited, ...), each with its own distribution.  The tuned variance is
+    therefore applied only once the collected tests ("variants") are known,
+    and only if every one of them was profiled.
+    """
 
-        monkeypatch.setattr(dec, "_tuned_params_cache", tuned)
+    VARIANT = "tests/test_mod.py::test_fn"
+    GOOD: ClassVar[dict[str, Any]] = {
+        "variance": 0.09,
+        "method": "maurer_pontil",
+        "bounds": [0.0, 1.0],
+        "variants": {"tests/test_mod.py::test_fn": 0.09},
+    }
 
-    def test_exact_module_qualname_match(self, monkeypatch):
-        from pytest_stochastic.decorator import _tuned_variance_for
-
-        def fn():
-            return 0.0
-
-        key = f"{fn.__module__}.{fn.__qualname__}"
-        self._with_tuned(monkeypatch, {key: {"variance": 0.5}})
-        assert _tuned_variance_for(fn) == 0.5
-
-    def test_legacy_nodeid_key_with_py_segment_matches(self, monkeypatch):
-        from pytest_stochastic.decorator import _normalize_test_key
-
-        # Legacy keys were nodeid-derived: "tests.test_mod.py.test_fn"
-        assert _normalize_test_key("tests.test_mod.py.test_fn") == "tests.test_mod.test_fn"
-
-    def test_same_name_other_module_does_not_match(self, monkeypatch):
-        from pytest_stochastic.decorator import _tuned_variance_for
-
-        def fn():
-            return 0.0
-
-        # Two entries share fn's bare name but live in other modules: the
-        # bare-name fallback must refuse the ambiguous match.
-        self._with_tuned(
-            monkeypatch,
-            {
-                f"other.module_a.{fn.__qualname__}": {"variance": 0.5},
-                f"other.module_b.{fn.__qualname__}": {"variance": 0.7},
-            },
-        )
-        assert _tuned_variance_for(fn) is None
-
-    def test_unique_bare_name_fallback_matches(self, monkeypatch):
-        from pytest_stochastic.decorator import _tuned_variance_for
-
-        def fn():
-            return 0.0
-
-        self._with_tuned(monkeypatch, {f"other.module_a.{fn.__qualname__}": {"variance": 0.5}})
-        assert _tuned_variance_for(fn) == 0.5
-
-    def test_non_finite_variance_is_ignored(self, monkeypatch):
-        from pytest_stochastic.decorator import _tuned_variance_for
-
-        def fn():
-            return 0.0
-
-        key = f"{fn.__module__}.{fn.__qualname__}"
-        self._with_tuned(monkeypatch, {key: {"variance": float("inf")}})
-        assert _tuned_variance_for(fn) is None
-
-    def test_inf_tuned_variance_does_not_break_decoration(self, monkeypatch):
-        """A degenerate tune run (variance=inf) must not crash bound
-        selection with an OverflowError at import time."""
+    def _decorate(self, monkeypatch, entry, key=None, **decorator_kwargs):
         import pytest_stochastic.decorator as dec
 
         def sampler(rng):
             return rng.random()
 
-        key = f"{sampler.__module__}.{sampler.__qualname__}"
-        monkeypatch.setattr(dec, "_tuned_params_cache", {key: {"variance": float("inf")}})
+        if key is None:
+            key = f"{sampler.__module__}.{sampler.__qualname__}"
+        monkeypatch.setattr(dec, "_tuned_params_cache", {key: entry})
+        kwargs: dict[str, Any] = {"expected": 0.5, "atol": 0.1, "bounds": (0, 1), "seed": 1}
+        kwargs.update(decorator_kwargs)
+        return stochastic_test(**kwargs)(sampler)
 
-        decorated = stochastic_test(expected=0.5, atol=0.1, bounds=(0, 1), seed=1)(sampler)
+    def test_not_used_until_the_collected_tests_are_known(self, monkeypatch):
+        decorated = self._decorate(monkeypatch, self.GOOD)
+        assert "variance_tuned" not in decorated._stochastic_plan.properties
+        with warnings.catch_warnings():
+            warnings.simplefilter("error")
+            decorated()
+
+    def test_used_when_every_collected_test_was_profiled(self, monkeypatch):
+        decorated = self._decorate(monkeypatch, self.GOOD)
+        base_n = decorated._stochastic_n
+        apply_tuned_variance(decorated, [self.VARIANT])
+        assert decorated._stochastic_plan.properties["variance_tuned"] == 0.09
+        assert decorated._stochastic_n < base_n
+        assert decorated._stochastic_bound is decorated._stochastic_plan.bound
+        with warnings.catch_warnings():
+            warnings.simplefilter("error")
+            decorated()
+        assert decorated._stochastic_result.n_max == decorated._stochastic_n
+
+    def test_largest_variance_over_the_collected_tests_is_used(self, monkeypatch):
+        entry = dict(self.GOOD, variants={"t.py::test_fn[a]": 0.01, "t.py::test_fn[b]": 0.2})
+        decorated = self._decorate(monkeypatch, entry)
+        apply_tuned_variance(decorated, ["t.py::test_fn[a]", "t.py::test_fn[b]"])
+        assert decorated._stochastic_plan.properties["variance_tuned"] == 0.2
+
+    def test_only_the_collected_tests_count(self, monkeypatch):
+        """A profile of a test that is not collected (e.g. a parametrization
+        that was since removed) must not inflate the others."""
+        entry = dict(self.GOOD, variants={"t.py::test_fn[a]": 0.01, "t.py::test_fn[b]": 0.2})
+        decorated = self._decorate(monkeypatch, entry)
+        apply_tuned_variance(decorated, ["t.py::test_fn[a]"])
+        assert decorated._stochastic_plan.properties["variance_tuned"] == 0.01
+
+    def test_unprofiled_variant_disables_the_tuned_variance(self, monkeypatch):
+        """One parametrization without a profile: its variance is unknown,
+        so nothing may be assumed for the function."""
+        entry = dict(self.GOOD, variants={"t.py::test_fn[a]": 0.01})
+        decorated = self._decorate(monkeypatch, entry)
+        apply_tuned_variance(decorated, ["t.py::test_fn[a]", "t.py::test_fn[b]"])
+        assert "variance_tuned" not in decorated._stochastic_plan.properties
+        assert decorated._stochastic_plan is decorated._stochastic_base_plan
+        with pytest.warns(UserWarning, match=r"test_fn\[b\] has not been profiled"):
+            decorated()
+
+    def test_variants_accumulate_over_calls(self, monkeypatch):
+        entry = dict(self.GOOD, variants={"t.py::test_fn[a]": 0.01, "t.py::test_fn[b]": 0.2})
+        decorated = self._decorate(monkeypatch, entry)
+        apply_tuned_variance(decorated, ["t.py::test_fn[b]"])
+        apply_tuned_variance(decorated, ["t.py::test_fn[a]"])
+        assert decorated._stochastic_plan.properties["variance_tuned"] == 0.2
+        apply_tuned_variance(decorated, ["t.py::test_fn[c]"])
+        assert "variance_tuned" not in decorated._stochastic_plan.properties
+
+    def test_entry_without_variants_is_not_trusted(self, monkeypatch):
+        """Files written before per-test profiles existed cannot say which
+        tests they cover."""
+        entry = {"variance": 0.09, "method": "maurer_pontil", "bounds": [0.0, 1.0]}
+        decorated = self._decorate(monkeypatch, entry)
+        apply_tuned_variance(decorated, [self.VARIANT])
+        assert "variance_tuned" not in decorated._stochastic_plan.properties
+        with pytest.warns(UserWarning, match="which tests were profiled"):
+            decorated()
+
+    def test_gaussian_approximation_variance_is_not_trusted(self, monkeypatch):
+        """The chi-squared UCB is exact only for Gaussian data, so it must
+        never feed a bound that promises a distribution-free guarantee."""
+        decorated = self._decorate(monkeypatch, dict(self.GOOD, method="chi2_gaussian_approx"))
+        apply_tuned_variance(decorated, [self.VARIANT])
+        assert "variance_tuned" not in decorated._stochastic_plan.properties
+        with pytest.warns(UserWarning, match="distribution-free"):
+            decorated()
+
+    def test_ignored_when_bounds_changed(self, monkeypatch):
+        decorated = self._decorate(monkeypatch, dict(self.GOOD, bounds=[0.0, 2.0]))
+        apply_tuned_variance(decorated, [self.VARIANT])
+        assert "variance_tuned" not in decorated._stochastic_plan.properties
+        with pytest.warns(UserWarning, match="bounds changed"):
+            decorated()
+
+    def test_ignored_when_the_entry_records_no_bounds(self, monkeypatch):
+        """Without the bounds the profile was made under, there is no way to
+        tell whether it still applies."""
+        entry = {k: v for k, v in self.GOOD.items() if k != "bounds"}
+        decorated = self._decorate(monkeypatch, entry)
+        apply_tuned_variance(decorated, [self.VARIANT])
+        assert "variance_tuned" not in decorated._stochastic_plan.properties
+        with pytest.warns(UserWarning, match="bounds changed"):
+            decorated()
+
+    def test_ignored_without_declared_bounds(self, monkeypatch):
+        decorated = self._decorate(
+            monkeypatch,
+            dict(self.GOOD, variants={self.VARIANT: 1e-6}),
+            bounds=None,
+            sub_gaussian_param=0.5,
+        )
+        apply_tuned_variance(decorated, [self.VARIANT])
+        assert "variance_tuned" not in decorated._stochastic_plan.properties
+        with warnings.catch_warnings():
+            warnings.simplefilter("error")  # nothing to warn about either
+            decorated()
+
+    @pytest.mark.parametrize("value", [float("inf"), float("nan"), 0.0, -1.0, "0.09", True])
+    def test_unusable_variance_is_ignored(self, monkeypatch, value):
+        """A degenerate tune run must neither be trusted nor crash sizing."""
+        decorated = self._decorate(monkeypatch, dict(self.GOOD, variants={self.VARIANT: value}))
+        apply_tuned_variance(decorated, [self.VARIANT])
+        assert "variance_tuned" not in decorated._stochastic_plan.properties
         assert decorated._stochastic_bound.name != "bernstein_tuned"
+
+    def test_same_name_in_another_module_does_not_match(self, monkeypatch):
+        """Only the exact module.qualname key counts: a same-named test
+        elsewhere has a different distribution."""
+        decorated = self._decorate(monkeypatch, self.GOOD, key="other.module.sampler")
+        apply_tuned_variance(decorated, [self.VARIANT])
+        assert "variance_tuned" not in decorated._stochastic_plan.properties
+        with warnings.catch_warnings():
+            warnings.simplefilter("error")
+            decorated()
+
+
+class TestStaleResult:
+    """The result attribute describes the latest call only."""
+
+    def test_stochastic_result_is_cleared_when_a_call_raises(self):
+        state = {"broken": False}
+
+        @stochastic_test(expected=0.5, atol=0.1, bounds=(0, 1), seed=1)
+        def test_fn(rng):
+            if state["broken"]:
+                raise ValueError("boom")
+            return rng.random()
+
+        assert test_fn._stochastic_result is None
+        test_fn()
+        assert test_fn._stochastic_result.passed
+        state["broken"] = True
+        with pytest.raises(RuntimeError, match="boom"):
+            test_fn()
+        assert test_fn._stochastic_result is None
+
+    def test_distributional_result_is_cleared_when_a_call_raises(self):
+        state = {"broken": False}
+
+        @distributional_test(reference=stats.norm(0, 1), n_samples=200, seed=1)
+        def test_fn(rng):
+            if state["broken"]:
+                raise ValueError("boom")
+            return rng.normal()
+
+        test_fn()
+        assert test_fn._distributional_result["passed"]
+        state["broken"] = True
+        with pytest.raises(RuntimeError, match="boom"):
+            test_fn()
+        assert test_fn._distributional_result is None
 
 
 class TestDistributionalTestReproducibility:

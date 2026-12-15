@@ -39,6 +39,16 @@ class InvalidPropertyError(ConfigurationError):
     """A declared distributional property is invalid."""
 
 
+class PropertyViolationError(ConfigurationError):
+    """A sample contradicted a declared distributional property.
+
+    Raised at test time when an observed value falls outside the declared
+    ``bounds``.  Every guarantee the framework offers is conditional on the
+    declared properties, so a violated declaration is reported loudly rather
+    than silently producing a meaningless verdict.
+    """
+
+
 # ---------------------------------------------------------------------------
 # BoundStrategy
 # ---------------------------------------------------------------------------
@@ -59,6 +69,16 @@ class BoundStrategy:
     supports_side: Callable[[str], bool]
     estimator_type: EstimatorType
     description: str
+    #: If non-empty, at least one of these properties must also be declared.
+    any_of: frozenset[str] = frozenset()
+
+    def is_applicable(self, declared: set[str], side: str) -> bool:
+        """Whether this bound can be used with the given declared properties."""
+        return (
+            self.required_properties <= declared
+            and (not self.any_of or bool(self.any_of & declared))
+            and self.supports_side(side)
+        )
 
 
 # ---------------------------------------------------------------------------
@@ -68,7 +88,15 @@ class BoundStrategy:
 
 @dataclass(frozen=True)
 class TestConfig:
-    """Validated configuration for a single stochastic test."""
+    """Validated configuration for a single stochastic test.
+
+    ``failure_prob`` bounds the probability of a false failure (the test
+    fails although the mean satisfies the claim) and ``miss_prob`` the
+    probability of a false pass (the test passes although the mean is off by
+    at least ``2 * tol``).  ``miss_prob=None`` means "no explicit
+    requirement": the fixed-sample-size rule then delivers a false-pass
+    probability of at most ``failure_prob`` (per tail) on its own.
+    """
 
     expected: float
     tol: float
@@ -81,6 +109,9 @@ class TestConfig:
     sub_gaussian_param: float | None = None
     symmetric: bool = False
     moment_bound: tuple[float, float] | None = None
+
+    # False-pass budget (None means "whatever failure_prob implies")
+    miss_prob: float | None = None
 
     @property
     def declared_properties(self) -> dict[str, object]:
