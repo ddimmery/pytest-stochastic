@@ -213,6 +213,33 @@ class Reaches(RunStatistic):
             self.done = True
 
 
+class ReachesAndStays(RunStatistic):
+    """Y = 1{for some t, metric_t <= eps and metric_s <= eps_stay for s in (t, t+W]}, t+W <= T.
+
+    Guards the "reaches" claim against runs that touch the target and then
+    drift away; still exact for an exactly observed metric.  The run stops
+    once a stay of W steps is complete (cost tau + W).
+    """
+
+    def __init__(self, eps: float, eps_stay: float, window: int, horizon: int):
+        self.eps, self.eps_stay, self.W, self.T = eps, eps_stay, window, horizon
+        self.entered: int | None = None
+        self.lo, self.up = 0.0, 1.0
+
+    def observe(self, obs):
+        v = obs.value
+        if self.entered is not None and v > self.eps_stay:
+            self.entered = None
+        if self.entered is None and v <= self.eps and obs.step + self.W <= self.T:
+            self.entered = obs.step
+        if self.entered is not None and obs.step - self.entered >= self.W:
+            self.lo = self.up = 1.0
+            self.done = True
+        elif obs.step >= self.T or (self.entered is None and obs.step + self.W > self.T):
+            self.lo = self.up = 0.0
+            self.done = True
+
+
 class HittingTime(RunStatistic):
     """Y = min(tau_eps, T) / T in [0, 1]; the run stops at tau_eps."""
 
@@ -258,6 +285,7 @@ class OuterResult:
     runs: int
     steps: float
     capped: bool = False
+    eval_steps: float = 0.0
 
 
 def run_outer(
@@ -268,6 +296,7 @@ def run_outer(
     n_max: int,
 ) -> OuterResult:
     steps = 0.0
+    eval_steps = 0.0
     for i in range(n_max):
         run = make_run(rng)
         stat = make_stat()
@@ -279,7 +308,8 @@ def run_outer(
         run.close()
         stat.finish()
         steps += stat.extra_cost
+        eval_steps += stat.extra_cost
         d = test.update(stat.lo, stat.up)
         if d is not None:
-            return OuterResult(d, i + 1, steps)
-    return OuterResult(test.cap_decision(), n_max, steps, capped=True)
+            return OuterResult(d, i + 1, steps, eval_steps=eval_steps)
+    return OuterResult(test.cap_decision(), n_max, steps, capped=True, eval_steps=eval_steps)

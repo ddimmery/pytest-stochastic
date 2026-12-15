@@ -57,7 +57,7 @@ def earliest(plan):
     return stop_n(plan, np.full(LMAX, best_pass))[0], stop_n(plan, np.full(LMAX, best_fail))[0]
 
 
-def bootstrap_remaining(plan, prefix, pool, rng, B=200):
+def bootstrap_remaining(plan, prefix, pool, rng, B=100):
     """Bootstrap distribution of the replicates still needed after *prefix*."""
     base = new_test(plan)
     if len(prefix):
@@ -95,7 +95,7 @@ def main():
         plans = declarations(name)
         pilot = np.array(data[name]["pilot"])
         for key, runs in data[name]["runs"].items():
-            variant, decl = key.split("|")
+            _variant, decl = key.split("|")
             plan = plans[decl]
             n_pass, n_fail = earliest(plan)
             n_hat = stop_n(plan, np.full(LMAX, pilot.mean()))[0]
@@ -113,14 +113,20 @@ def main():
             def doubling(s, r, seen):
                 return first if r == 0 else max(s, 1)
 
-            def boot(q):
+            def boot(q, margin=1.0):
                 def f(s, r, seen):
                     pool = pilot if len(seen) < 10 else np.asarray(seen)
                     rem = bootstrap_remaining(plan, seen, pool, rng)
-                    return int(np.ceil(np.quantile(rem, q)))
+                    return int(np.ceil(margin * np.quantile(rem, q)))
                 return f
 
-            pol = {"doubling": doubling, "boot q=0.5": boot(0.5), "boot q=0.9": boot(0.9)}
+            def point(s, r, seen):
+                # data-free first round: 1.1 x the n certified if every
+                # replicate scored the pilot mean; then re-plan by bootstrap
+                return int(np.ceil(1.1 * n_hat)) if r == 0 else boot(0.9, 1.1)(s, r, seen)
+
+            pol = {"doubling": doubling, "boot q=0.9": boot(0.9),
+                   "boot q=0.9 x1.1": boot(0.9, 1.1), "1.1 n(x̂)": point}
             res = {}
             for pname, fn in pol.items():
                 rr, cc = [], []

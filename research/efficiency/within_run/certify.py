@@ -76,7 +76,7 @@ class CertifiedReaches(RunStatistic):
         return "unknown"
 
     def observe(self, obs):
-        ev = obs.payload["eval"] if isinstance(obs.payload, dict) else obs.payload
+        ev = obs.payload.get("eval") if isinstance(obs.payload, dict) else obs.payload
         if ev is None:
             return
         self.seen += 1

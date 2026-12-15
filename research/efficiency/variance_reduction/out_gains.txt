@@ -1,0 +1,44 @@
+problem          variant  method         verdict    runs work/run      work
+# moons_mlp: pilot sd_X=0.01813 sd_Y=0.01473 (all CVs, fixed c), Y bounds=(-0.708, 2.307); CV cost 2.9 steps/run
+moons_mlp        healthy  framework     pass 100%    43.9      348     15260
+moons_mlp        healthy  engine plain  pass 100%    43.9      348     15260
+moons_mlp        healthy  cv given      pass 100%    46.6      348     16217
+moons_mlp        healthy  cv all        pass 100%    48.6      351     17052
+moons_mlp        healthy  var X         pass 100%     4.7      348      1618
+moons_mlp        healthy  var cv        pass 100%     4.0      351      1403
+moons_mlp        broken   framework     fail 100%    37.8      348     13137
+moons_mlp        broken   engine plain  fail 100%    37.8      348     13137
+moons_mlp        broken   cv given      fail 100%    39.2      348     13642
+moons_mlp        broken   cv all        fail 100%    39.2      351     13772
+moons_mlp        broken   var X         fail 100%    21.6      348      7534
+moons_mlp        broken   var cv        fail 100%    18.4      351      6456
+# linreg_sgd: pilot sd_X=0.001187 sd_Y=0.0002852 (all CVs, fixed c), Y bounds=(-0.987, 1.014); CV cost 19.2 steps/run
+linreg_sgd       healthy  framework     pass 100%   141.6      800    113240
+linreg_sgd       healthy  engine plain  pass 100%   141.6      800    113240
+linreg_sgd       healthy  cv given      pass 100%   145.2      800    116160
+linreg_sgd       healthy  cv all        pass 100%   143.0      819    117141
+linreg_sgd       healthy  var X         pass 100%     2.0      800      1600
+linreg_sgd       healthy  var cv        pass 100%     2.0      819      1638
+linreg_sgd       broken   framework     fail 100%    19.6      800     15720
+linreg_sgd       broken   engine plain  fail 100%    19.6      800     15720
+linreg_sgd       broken   cv given      fail 100%    20.2      800     16160
+linreg_sgd       broken   cv all        fail 100%    20.2      819     16547
+linreg_sgd       broken   var X         fail 100%     5.8      800      4600
+linreg_sgd       broken   var cv        fail 100%     4.2      819      3441
+# metropolis_mean: pilot sd_X=0.06314 sd_Y=0.0447 (all CVs, fixed c), Y bounds=(-4.446, 5.446); CV cost 0.0 steps/run
+metropolis_mean  healthy  framework     pass 100%    79.0     8000    631600
+metropolis_mean  healthy  engine plain  pass 100%    79.0     8000    631600
+metropolis_mean  healthy  cv given      pass 100%    81.2     8000    649600
+metropolis_mean  healthy  cv all        pass 100%    81.7     8000    653200
+metropolis_mean  healthy  var X         pass 100%     6.0     8000     48400
+metropolis_mean  healthy  var cv        pass 100%     4.5     8000     36400
+metropolis_mean  healthy  rb            pass 100%    78.8     8000    630800
+metropolis_mean  healthy  var rb        pass 100%     5.9     8000     47200
+metropolis_mean  broken   framework     fail 100%   174.9     8000   1399600
+metropolis_mean  broken   engine plain  fail 100%   174.9     8000   1399600
+metropolis_mean  broken   cv given      fail 100%   178.7     8000   1429200
+metropolis_mean  broken   cv all        fail 100%   178.8     8000   1430800
+metropolis_mean  broken   var X         fail 100%    10.2     8000     82000
+metropolis_mean  broken   var cv        fail 100%     8.3     8000     66400
+metropolis_mean  broken   rb            fail 100%   175.1     8000   1400400
+metropolis_mean  broken   var rb        fail 100%    10.1     8000     80800

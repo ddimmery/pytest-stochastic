@@ -1,0 +1,19 @@
+# online: sd(holdout final, 2000 pts) = 0.0043, sd(prequential window 100) = 0.0044
+E[acc_T] >= .93, holdout 2000, bounds        healthy  pass  100%  runs   55.0 (max   56)  steps    34115  steps/run    621 (eval   21)  wall   2.87s
+E[acc_T] >= .93, holdout 2000, bounds        broken   pass    0%  runs   28.9 (max   30)  steps    17911  steps/run    621 (eval   21)  wall   1.88s
+E[acc_T] >= .93, holdout 200, bounds         healthy  pass  100%  runs   55.3 (max   57)  steps    33295  steps/run    602 (eval    2)  wall   1.82s
+E[acc_T] >= .93, holdout 200, bounds         broken   pass    0%  runs   29.7 (max   31)  steps    17882  steps/run    602 (eval    2)  wall   0.79s
+E[acc_T] >= .93, holdout 2000, var           healthy  pass  100%  runs    2.0 (max    2)  steps     1242  steps/run    621 (eval   21)  wall   0.05s
+E[acc_T] >= .93, holdout 2000, var           broken   pass    0%  runs    7.3 (max    8)  steps     4532  steps/run    621 (eval   21)  wall   0.19s
+E[window acc] >= .93, prequential, bounds    healthy  pass  100%  runs   56.5 (max   58)  steps    33870  steps/run    600 (eval    0)  wall   1.57s
+E[window acc] >= .93, prequential, bounds    broken   pass    0%  runs   28.2 (max   30)  steps    16950  steps/run    600 (eval    0)  wall   0.78s
+E[window acc] >= .93, prequential, var       healthy  pass  100%  runs    2.0 (max    2)  steps     1200  steps/run    600 (eval    0)  wall   0.06s
+E[window acc] >= .93, prequential, var       broken   pass    0%  runs    7.1 (max    8)  steps     4260  steps/run    600 (eval    0)  wall   0.20s
+P(block-50 acc >= 0.93, prequential) >= .8   healthy  pass  100%  runs   11.0 (max   11)  steps     4130  steps/run    375 (eval    0)  wall   0.20s
+P(block-50 acc >= 0.93, prequential) >= .8   broken   pass    0%  runs   13.8 (max   21)  steps     8280  steps/run    600 (eval    0)  wall   0.53s
+P(acc >= 0.93, holdout every 50) >= .8       healthy  pass  100%  runs   11.0 (max   11)  steps     4491  steps/run    408 (eval   76)  wall   0.37s
+P(acc >= 0.93, holdout every 50) >= .8       broken   pass    0%  runs   13.0 (max   13)  steps     8245  steps/run    634 (eval   34)  wall   0.43s
+P(block-50 acc >= 0.95, prequential) >= .8   healthy  pass  100%  runs   12.7 (max   25)  steps     6158  steps/run    485 (eval    0)  wall   0.27s
+P(block-50 acc >= 0.95, prequential) >= .8   broken   pass    0%  runs   13.0 (max   13)  steps     7800  steps/run    600 (eval    0)  wall   0.35s
+P(acc >= 0.95, holdout every 50) >= .8       healthy  pass  100%  runs   12.0 (max   21)  steps     6232  steps/run    519 (eval   85)  wall   0.41s
+P(acc >= 0.95, holdout every 50) >= .8       broken   pass    0%  runs   13.0 (max   13)  steps     8056  steps/run    620 (eval   20)  wall   0.41s

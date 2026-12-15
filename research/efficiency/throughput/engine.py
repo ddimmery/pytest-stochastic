@@ -125,7 +125,17 @@ class BatchSource:
 def _pool_task(f: Callable, seed: int, i: int):
     try:
         return True, np.atleast_1d(np.asarray(f(replicate_rng(seed, i)), dtype=np.float64))
-    except Exception as exc:  # returned, not raised, so the runner can defer it
+    except (KeyboardInterrupt, SystemExit):
+        raise
+    except BaseException as exc:  # incl. pytest.fail/skip outcomes: returned, not
+        # raised, so the runner can defer it to its index (and ignore it if the
+        # test stops before that index)
+        try:
+            import pickle
+
+            pickle.dumps(exc)
+        except Exception:
+            exc = RuntimeError(repr(exc))
         return False, exc
 
 
@@ -178,7 +188,9 @@ class PoolSource:
                 return (np.array(rows) if rows else np.empty((0, 0))), ReplicateError(i, v)
             rows.append(v)
             i += 1
-            self._fill(i)
+        # The window is topped up only when the runner asks for more, i.e.
+        # after it has examined these rows: nothing new is started once the
+        # test has stopped.
         self.rounds += 1
         return np.array(rows), None
 
@@ -374,8 +386,8 @@ __all__ = [
     "ceil_div",
     "fingerprint",
     "fixed",
+    "math",
     "planned",
     "run_claims",
     "run_single",
-    "math",
 ]

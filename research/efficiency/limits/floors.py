@@ -22,8 +22,15 @@ import math
 
 import numpy as np
 from lib import (
-    FRAMEWORK, _oriented_support, decide, kl_inf_bounds, kl_inf_variance, load_pools,
-    make_plan, point_floors, simulate,
+    FRAMEWORK,
+    _oriented_support,
+    decide,
+    kl_inf_bounds,
+    kl_inf_variance,
+    load_pools,
+    make_plan,
+    point_floors,
+    simulate,
 )
 from problems import PROBLEMS
 

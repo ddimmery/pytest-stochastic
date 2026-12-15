@@ -12,7 +12,6 @@ from __future__ import annotations
 
 import math
 
-import numpy as np
 from lib import FRAMEWORK, Design, load_pools, make_plan, point_floors, simulate
 from problems import PROBLEMS
 

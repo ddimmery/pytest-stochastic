@@ -1,0 +1,4 @@
+scenario               verdict   framework     cap-0.9       grapa   grapa-mix   expensive
+Uniform(0,1)           pass       193.0       215.6       215.2       207.6       207.6   
+Uniform(0,1)           fail       253.3       255.7       251.4       251.3       251.3   
+Bernoulli(0.5)         pass       574.0       657.5      3702.0       696.8       696.8   

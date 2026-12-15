@@ -1,0 +1,2 @@
+reproducibility: 40 seeds x 8 sources identical; N in [13, 33]
+deferral: errors / bound violations at index >= N=19 ignored, before N raised (8 sources, exceptions and out-of-bounds values)

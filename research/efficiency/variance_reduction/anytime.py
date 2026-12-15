@@ -73,9 +73,12 @@ class PredictableBetting:
     ``mu`` by at most ``shift`` (``|c_i| . eps``).
     """
 
-    def __init__(self, m, sign, gap, a, b, variance=None):
+    def __init__(self, m, sign, gap, a, b, variance=None, grid_m=None):
+        # ``grid_m`` (default ``m``) fixes the bet grid independently of the
+        # null actually tested, so that the process is monotone in ``m``.
         self.m, self.sign = float(m), sign
-        y_min, y_max = (a - m, b - m) if sign == 1 else (m - b, m - a)
+        gm = self.m if grid_m is None else float(grid_m)
+        y_min, y_max = (a - gm, b - gm) if sign == 1 else (gm - b, gm - a)
         if y_min >= 0 or y_max <= 0:
             raise ValueError("null at the edge of the support: not handled here")
         fam = _betting_family(y_min, y_max, gap, variance)
@@ -83,18 +86,20 @@ class PredictableBetting:
         self.logw = fam.log_weights
         self.logW = np.zeros(len(self.lams))
 
-    def update(self, y, lo, hi, shift=0.0):
+    def log_factors(self, y, lo, hi, shift=0.0):
+        """Per-component log factors for one sample (does not update)."""
         m = self.m + self.sign * shift  # move the null against us
         u = self.sign * (y - m)
         u_min = (lo - m) if self.sign == 1 else (m - hi)
         if u_min >= 0:
             # every admissible y is >= m: the null forces y == m a.s.
-            if u > 0:
-                self.logW[:] = np.inf
-            return self.value
+            return np.full(len(self.lams), np.inf if u > 0 else 0.0)
         lam = np.minimum(self.lams, 1.0 / (-u_min))
         with np.errstate(divide="ignore"):
-            self.logW += np.log1p(np.maximum(lam * u, -1.0))
+            return np.log1p(np.maximum(lam * u, -1.0))
+
+    def update(self, y, lo, hi, shift=0.0):
+        self.logW += self.log_factors(y, lo, hi, shift)
         return self.value
 
     @property
@@ -167,8 +172,11 @@ class CVSequentialTest:
     """The framework's decision rule (sequential.SequentialTest) on Y_i.
 
     ``mixture`` chooses the e-processes: ``"plain"`` (c = 0 throughout; this
-    reproduces the framework's betting test), ``"cv"`` (predictable c), or
-    ``"both"`` (equal-weight average of the two, an e-process as well).
+    reproduces the framework's betting test), ``"cv"`` (predictable c),
+    ``"both"`` (equal-weight average of the two, an e-process as well),
+    ``"shrink"`` (equal-weight average over c in {0, c/4, c/2, c}: lets the
+    mixture trade residual variance against the wider range of Y), or an
+    explicit tuple of shrink factors.
     """
 
     def __init__(self, config: TestConfig, alpha, beta, spec: CVSpec | None, mixture="both"):
@@ -181,7 +189,8 @@ class CVSequentialTest:
         self.log_fail = math.log(1.0 / (alpha - delta))
         self.log_pass = math.log(1.0 / (beta - delta))
         mu0, tol = config.expected, config.tol
-        kinds = {"plain": ["plain"], "cv": ["cv"], "both": ["plain", "cv"]}[mixture]
+        named = {"plain": (0.0,), "cv": (1.0,), "both": (0.0, 1.0), "shrink": (0.0, 0.25, 0.5, 1.0)}
+        kinds = tuple(named[mixture]) if isinstance(mixture, str) else tuple(mixture)
         self.kinds = kinds
         self.pass_procs, self.fail_procs = [], []
         for (bad, sign), (ok, ok_sign) in zip(bad_regions(config), ok_nulls(config), strict=True):
@@ -207,15 +216,19 @@ class CVSequentialTest:
         """Feed one replicate; return "pass", "fail" or None."""
         if not self.a - 1e-12 <= x <= self.b + 1e-12:
             raise ValueError(f"statistic {x} outside declared bounds")
-        ys = {"plain": (x, self.a, self.b, 0.0)}
+        ys = {0.0: (x, self.a, self.b, 0.0)}
         if self.coef is not None:
             s = self.spec
             if np.any(z < s.zlo - 1e-12) or np.any(z > s.zhi + 1e-12):
                 raise ValueError(f"control variate {z} outside declared box")
-            c = self.coef.current()
-            lo_cz, hi_cz = box_extremes(c, s.zlo, s.zhi, s.zeta)
-            y = x - float(c @ (z - s.zeta))
-            ys["cv"] = (y, self.a - hi_cz, self.b - lo_cz, float(np.abs(c) @ s.eps))
+            c_hat = self.coef.current()
+            for k in self.kinds:
+                if k == 0.0:
+                    continue
+                c = k * c_hat
+                lo_cz, hi_cz = box_extremes(c, s.zlo, s.zhi, s.zeta)
+                y = x - float(c @ (z - s.zeta))
+                ys[k] = (y, self.a - hi_cz, self.b - lo_cz, float(np.abs(c) @ s.eps))
             self.coef.observe(x, z)
         self.n += 1
         for k in self.kinds:
@@ -224,7 +237,7 @@ class CVSequentialTest:
             for k, p in procs.items():
                 p.update(*ys[k])
         # point estimate for the tolerance rule: the CV-adjusted mean when used
-        est_kind = "cv" if "cv" in self.kinds else "plain"
+        est_kind = max(self.kinds)
         estimate = self.sum_y[est_kind] / self.n
         rule = bool(passes_tolerance_rule(estimate, self.config))
         fail_log = (

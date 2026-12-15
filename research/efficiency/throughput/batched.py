@@ -34,7 +34,7 @@ from pathlib import Path
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from problems import PROBLEMS, LinRegSGD, MetropolisMean, MoonsMLP, make_moons  # noqa: E402
+from problems import PROBLEMS, LinRegSGD, MetropolisMean, MoonsMLP, make_moons
 
 
 def replicate_rng(seed: int, i: int) -> np.random.Generator:

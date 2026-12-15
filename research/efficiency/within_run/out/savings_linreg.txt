@@ -1,0 +1,31 @@
+# linreg: sd(final) = 0.00117, sd(best iterate) = 0.00034
+final metric, bounds (baseline)              healthy  pass  100%  runs  141.8 (max  143)  steps   113440  steps/run    800 (eval    0)  wall   3.24s
+final metric, bounds (baseline)              broken   pass    0%  runs   19.4 (max   20)  steps    15520  steps/run    800 (eval    0)  wall   0.52s
+final metric, var=(2sd)^2 (baseline)         healthy  pass  100%  runs    2.0 (max    2)  steps     1600  steps/run    800 (eval    0)  wall   0.05s
+final metric, var=(2sd)^2 (baseline)         broken   pass    0%  runs    5.8 (max    6)  steps     4640  steps/run    800 (eval    0)  wall   0.22s
+best iterate <= .02, stop at 0.01, bounds    healthy  pass  100%  runs  169.3 (max  170)  steps    21598  steps/run    128 (eval    0)  wall   0.91s
+best iterate <= .02, stop at 0.01, bounds    broken   pass    0%  runs   28.1 (max   29)  steps    22480  steps/run    800 (eval    0)  wall   0.99s
+best iterate <= .02, stop at 0.01, var       healthy  pass  100%  runs    2.0 (max    2)  steps      258  steps/run    129 (eval    0)  wall   0.01s
+best iterate <= .02, stop at 0.01, var       broken   pass    0%  runs    5.1 (max    6)  steps     4080  steps/run    800 (eval    0)  wall   0.18s
+best iterate <= .02, stop at 0.005, bounds   healthy  pass  100%  runs  146.9 (max  147)  steps    23520  steps/run    160 (eval    0)  wall   0.87s
+best iterate <= .02, stop at 0.005, bounds   broken   pass    0%  runs   28.1 (max   29)  steps    22480  steps/run    800 (eval    0)  wall   0.94s
+best iterate <= .02, stop at 0.005, var      healthy  pass  100%  runs    2.0 (max    2)  steps      324  steps/run    162 (eval    0)  wall   0.01s
+best iterate <= .02, stop at 0.005, var      broken   pass    0%  runs    5.1 (max    6)  steps     4080  steps/run    800 (eval    0)  wall   0.16s
+P(reach .01 by 400) >= .8 [BAD<=.6], run to T healthy  pass  100%  runs   11.0 (max   11)  steps     4400  steps/run    400 (eval    0)  wall   0.13s
+P(reach .01 by 400) >= .8 [BAD<=.6], run to T broken   pass    0%  runs   13.0 (max   13)  steps     5200  steps/run    400 (eval    0)  wall   0.16s
+P(reach .01 by 400) >= .8 [BAD<=.6], stop at hit healthy  pass  100%  runs   11.0 (max   11)  steps     1418  steps/run    129 (eval    0)  wall   0.06s
+P(reach .01 by 400) >= .8 [BAD<=.6], stop at hit broken   pass    0%  runs   13.0 (max   13)  steps     5200  steps/run    400 (eval    0)  wall   0.14s
+P(reach .01 by 400) >= .95 [BAD<=.9], stop at hit healthy  pass  100%  runs   50.0 (max   50)  steps     6396  steps/run    128 (eval    0)  wall   0.18s
+P(reach .01 by 400) >= .95 [BAD<=.9], stop at hit broken   pass    0%  runs    7.0 (max    7)  steps     2800  steps/run    400 (eval    0)  wall   0.08s
+P(reach .01 by 200) >= .8 [BAD<=.6], run to T healthy  pass  100%  runs   11.0 (max   11)  steps     2200  steps/run    200 (eval    0)  wall   0.06s
+P(reach .01 by 200) >= .8 [BAD<=.6], run to T broken   pass    0%  runs   13.0 (max   13)  steps     2600  steps/run    200 (eval    0)  wall   0.08s
+P(reach .01 by 200) >= .8 [BAD<=.6], stop at hit healthy  pass  100%  runs   11.0 (max   11)  steps     1418  steps/run    129 (eval    0)  wall   0.04s
+P(reach .01 by 200) >= .8 [BAD<=.6], stop at hit broken   pass    0%  runs   13.0 (max   13)  steps     2600  steps/run    200 (eval    0)  wall   0.08s
+P(reach .01 by 200) >= .95 [BAD<=.9], stop at hit healthy  pass  100%  runs   50.0 (max   50)  steps     6396  steps/run    128 (eval    0)  wall   0.20s
+P(reach .01 by 200) >= .95 [BAD<=.9], stop at hit broken   pass    0%  runs    7.0 (max    7)  steps     1400  steps/run    200 (eval    0)  wall   0.06s
+P(reach .01 by 400) >= .98 [BAD<=.96], stop at hit healthy  pass  100%  runs  130.0 (max  130)  steps    16594  steps/run    128 (eval    0)  wall   0.30s
+P(reach .01 by 400) >= .98 [BAD<=.96], stop at hit broken   pass    0%  runs    6.0 (max    6)  steps     2400  steps/run    400 (eval    0)  wall   0.03s
+P(reach .01, stay <=.02 for 100, by 400) >= .8 healthy  pass  100%  runs   11.0 (max   11)  steps     2510  steps/run    228 (eval    0)  wall   0.04s
+P(reach .01, stay <=.02 for 100, by 400) >= .8 broken   pass    0%  runs   13.0 (max   13)  steps     3913  steps/run    301 (eval    0)  wall   0.06s
+E[tau_.01 ^ 400]/400 <= .5 [BAD>=.75], stop at hit healthy  pass  100%  runs    6.0 (max    6)  steps      764  steps/run    127 (eval    0)  wall   0.01s
+E[tau_.01 ^ 400]/400 <= .5 [BAD>=.75], stop at hit broken   pass    0%  runs   29.0 (max   29)  steps    11600  steps/run    400 (eval    0)  wall   0.17s

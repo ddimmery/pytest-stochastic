@@ -32,7 +32,6 @@ from pytest_stochastic.sequential import (  # noqa: E402
 )
 from pytest_stochastic.validation import validate_and_build_config  # noqa: E402
 
-
 # ---------------------------------------------------------------------------
 # Plans
 # ---------------------------------------------------------------------------
@@ -302,6 +301,33 @@ def plugin_betting_path(y, cap, y_max, prior_mean, prior_var, c=1.0, n0=1.0):
     return out
 
 
+def grapa_path(y, cap, prior_y, c=1.0):
+    """Predictable empirical-Kelly bet (GRAPA, Waudby-Smith & Ramdas 2024):
+    lam_t = argmax_{0 <= lam <= c cap} [log(1 + lam prior_y) + sum_{i<t} log(1 + lam y_i)].
+    Any predictable lam in [0, cap] gives a test supermartingale."""
+    n = len(y)
+    out = np.empty(n)
+    past = [prior_y]
+    logw = 0.0
+    hi_lam = c * cap
+    for i in range(n):
+        arr = np.asarray(past)
+        # derivative of the concave objective; positive at hi -> take hi
+        def deriv(lam):
+            return float(np.sum(arr / (1.0 + lam * arr)))
+        if deriv(0.0) <= 0:
+            lam = 0.0
+        elif deriv(hi_lam * (1 - 1e-12)) >= 0:
+            lam = hi_lam
+        else:
+            lam = optimize.brentq(deriv, 0.0, hi_lam * (1 - 1e-12), xtol=1e-12 * hi_lam)
+        f = 1.0 + lam * y[i]
+        logw += math.log(f) if f > 0 else -math.inf
+        out[i] = logw
+        past.append(y[i])
+    return out
+
+
 @dataclass
 class Design:
     """A one-sided e-process recipe.
@@ -315,6 +341,8 @@ class Design:
     cap_weight: float = 0.5  # within-betting weight on the cap bet
     bet_grid: str = "framework"  # "framework" | "cap"
     w_plugin: float = 0.0
+    w_grapa: float = 0.0
+    grapa_c: float = 1.0
     w_catoni: float = 1.0
     w_cantelli: float = 0.0
     cantelli_mult: tuple = (1.0, 2.0, 4.0)  # u = var / (mult * gap)
@@ -365,6 +393,9 @@ class _DesignProcess:
             # well-behaved statistic wants; the data take over from there.
             fams.append((d.w_plugin,
                          plugin_betting_path(y, cap, self.y_max, self.gap, 0.0)))
+        if bounded and d.w_grapa > 0:
+            cap = 1.0 / -self.y_min
+            fams.append((d.w_grapa, grapa_path(y, cap, self.gap, d.grapa_c)))
         if self.var is not None and d.w_catoni > 0:
             paths, lw = catoni_paths(y, self.var, self.gap)
             fams.append((d.w_catoni, _lse(paths, lw)))
