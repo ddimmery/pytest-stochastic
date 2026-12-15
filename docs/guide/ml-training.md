@@ -1,57 +1,51 @@
-# Testing ML Training
+# Testing ML training
 
-Training a model is random twice over &mdash; in the initial weights and in the data &mdash; so "the trained model is accurate" is a claim about a distribution. A single training run can neither confirm nor refute it: `assert accuracy > 0.9` on one seed is either flaky, or made safe by a threshold so slack that it no longer catches regressions.
+Training a model is random twice over, in the initial weights and in the data, so "the trained model is accurate" is a claim about a distribution. One training run can't confirm or refute it. `assert accuracy > 0.9` on a single seed is either flaky or has a threshold so slack that it catches nothing.
 
-This page shows how to state such claims as stochastic tests that are sound and cost as few training runs as possible. The complete, runnable code is in [`examples/test_training.py`](https://github.com/ddimmery/pytest-stochastic/blob/main/examples/test_training.py); it uses a small NumPy network so that it runs in a second, but nothing changes when `train` is a PyTorch or JAX loop that takes minutes.
+You can state such a claim as a stochastic test, but each sample is then a training run, and you'll need tens of them. This page is about keeping that number as small as it can be, and about what's left when it's still too many.
 
-## Two Different Claims
+The complete code is in [`examples/test_training.py`](https://github.com/ddimmery/pytest-stochastic/blob/main/examples/test_training.py). It uses a small NumPy network so that it runs in a second. Nothing changes when `train` is a PyTorch or JAX loop that takes minutes.
+
+## Two different claims
 
 Decide first what the test is about.
 
 | | Claim | One sample is | Cost |
 |---|---|---|---|
-| **The procedure** | "Training reaches at least 90% accuracy in expectation, across seeds and datasets." | one complete training run | tens of training runs |
-| **A model** | "*This* trained model is at least 90% accurate on fresh data." | one prediction | one training run plus a few hundred predictions |
+| The procedure | "Training reaches at least 90% accuracy in expectation, across seeds and datasets." | one complete training run | tens of training runs |
+| A model | "This trained model is at least 90% accurate on fresh data." | one prediction | one training run plus a few hundred predictions |
 
-The first catches bugs in the training code, including seed-dependent ones (a bad initialisation scheme, a learning rate at the edge of stability). The second is the right test for a model artifact, or when a single training run is all you can afford.
+The first catches bugs in the training code, including seed-dependent ones like a bad initialisation scheme or a learning rate at the edge of stability. The second is the right test for a model artifact, or when one training run is all you can afford.
 
-## Testing the Training Procedure
+## Testing the training procedure
 
 ```python
 from pytest_stochastic import stochastic_test
 
 @stochastic_test(
-    expected=0.90,
-    atol=0.03,
-    bounds=(0.0, 1.0),
-    side="greater",
-    failure_prob=1e-8,
-    miss_prob=1e-2,
+    expected=0.90,        # claim: expected held-out accuracy is at least 90% ...
+    atol=0.03,            # ... and a procedure at or below 84% must be caught
+    bounds=(0.0, 1.0),    # all that's certain about an accuracy; checked on every sample
+    side="greater",       # doing better than claimed is not a bug
+    failure_prob=1e-8,    # a healthy procedure essentially never fails CI
+    miss_prob=1e-2,       # a broken one passes any one run at most 1% of the time
 )
 def test_training_reaches_accuracy(rng):
     model = train(rng)
     return accuracy(model, rng)
 ```
 
-Each call trains from scratch and returns the held-out accuracy. Reading the declaration:
-
-- **`side="greater"`** &mdash; a model that does *better* than claimed is not a bug.
-- **`expected=0.90, atol=0.03`** &mdash; a procedure whose expected accuracy is at least 90% passes; one at or below 84% (`expected - 2 * atol`) is caught. Healthy runs of the example network score about 95%: leave this kind of room between what you expect to see and what you claim.
-- **`bounds=(0, 1)`** &mdash; all that is known for certain about an accuracy, and checked on every sample.
-- **`failure_prob=1e-8`** &mdash; a healthy procedure essentially never fails CI.
-- **`miss_prob=1e-2`** &mdash; a broken procedure passes any one run with probability at most 1%.
+Each call trains from scratch and returns the held-out accuracy. Healthy runs of the example network score about 95%, well clear of the 90% claimed. Leave that kind of room between what you expect to see and what you claim.
 
 ```
 examples/test_training.py::test_training_reaches_accuracy PASSED [sequential, n=44/5081, observed=0.947341]
 ```
 
-The verdict took 44 training runs. A fixed-sample-size test of the same claim at the same `failure_prob` needs 4,889 (and 10,234 with Hoeffding's inequality). When the procedure is broken, the failure is quick too: with the learning rate set so low that accuracy stalls around 70%, the test fails after about 20 runs.
-
-Because each training run takes far longer than the bookkeeping, the evidence is evaluated after every run: the test never starts a training run it does not need.
+The verdict took 44 training runs. A fixed-sample-size test of the same claim at the same `failure_prob` needs 4,889, or 10,234 with Hoeffding's inequality. A broken procedure fails quickly too: with the learning rate set so low that accuracy stalls around 70%, the test fails after about 20 runs. The evidence is checked after every run, so the test never starts one it doesn't need.
 
 ### How many runs will it take?
 
-For a passing test the number of runs is governed by `miss_prob` and by the distance between the accuracy you observe and the level you want ruled out. For the example (accuracy about 0.95 with a standard deviation of 0.016 between runs):
+For a passing test, that depends on `miss_prob` and on the gap between the accuracy you observe and the level you want ruled out. For the example (accuracy about 0.95, with a standard deviation of 0.016 between runs):
 
 | Declaration | `miss_prob` | Training runs |
 |---|---|--:|
@@ -62,13 +56,13 @@ For a passing test the number of runs is governed by `miss_prob` and by the dist
 | `expected=0.90, atol=0.03`, `variance=0.05**2` | `1e-2` | ~6 |
 | `expected=0.90, atol=0.03`, `variance=0.05**2` | `1e-3` | ~8 |
 
-Why does the first row not stop after five runs, when every one of them scored about 95%? Because `bounds=(0, 1)` alone allows for a procedure that scores 95% most of the time and collapses to chance, or to 0%, on one seed in eight &mdash; and such a procedure does have an expected accuracy below 84%. Five good runs are no evidence against it; about forty are. This is not slack in the method: no valid test can do better with this information[^limit].
+Why doesn't the first row stop after five runs, when every one of them scored about 95%? Because `bounds=(0, 1)` alone allows for a procedure that scores 95% most of the time and collapses to 0% on one seed in eight, and that procedure does have an expected accuracy below 84%. Five good runs are no evidence against it. About forty are. No valid test can do better with this information[^limit].
 
 [^limit]: To reject "the mean is at most $m$" at level $\beta$ from samples that all equal $x$, any valid test needs at least $\ln(1/\beta)/\ln(x/m)$ samples of a $[0, 1]$-valued variable, since the distribution putting mass $m/x$ on $x$ and the rest on 0 has mean $m$ and produces that data with probability $(m/x)^n$. Here that is 38 runs at $\beta = 10^{-2}$; the test needs about 44.
 
 ### Declaring the run-to-run variance
 
-If occasional collapse is not a realistic failure mode for your procedure &mdash; or, better, if you have measured the spread across seeds &mdash; say so:
+If occasional collapse isn't a realistic failure for your procedure, or better, if you've measured the spread across seeds, say so:
 
 ```python
 @stochastic_test(
@@ -89,19 +83,19 @@ def test_training_reaches_accuracy_known_spread(rng):
 examples/test_training.py::test_training_reaches_accuracy_known_spread PASSED [sequential, n=6/145, observed=0.945917]
 ```
 
-Six training runs. The guarantees now hold *provided the variance bound is true*, so declare a bound with a comfortable margin over what you have observed (here the true standard deviation is about 1.6 points against a declared 5). Unlike `bounds`, a declared variance cannot be checked sample by sample.
+Six training runs. The guarantees now hold only if the variance bound is true, and unlike `bounds` it can't be checked sample by sample, so leave a comfortable margin over what you've observed. Here the true standard deviation is about 1.6 points against a declared 5.
 
 ### Making each run an independent sample
 
-The guarantees assume that calls are independent draws from one distribution. In practice:
+The guarantees assume that the calls are independent draws from one distribution. Three things to get right:
 
-- **Derive all randomness from `rng`.** Seed the framework from it &mdash; `torch.manual_seed(int(rng.integers(2**63)))`, `jax.random.PRNGKey(int(rng.integers(2**32)))` &mdash; so that every call trains with a fresh seed and a failure is reproducible from the reported seed. A training function with a hard-coded seed returns the same value every time, and the test would "certify" that one number.
-- **Draw fresh data if the claim is about the data distribution.** If every call trains on the same fixed dataset, the test is about the randomness of initialisation and optimisation *given that dataset*, which is often exactly what you want; just be clear which claim you are making.
-- **Return a bounded metric.** Accuracy, AUC, an error rate, or a loss clipped to a known range. An unbounded loss needs a `variance` or `moment_bound` declaration instead.
+- Derive all randomness from `rng`. Seed your framework from it (`torch.manual_seed(int(rng.integers(2**63)))`, `jax.random.PRNGKey(int(rng.integers(2**32)))`) so that every call trains with a fresh seed and a failure can be reproduced from the reported one. A training function with a hard-coded seed returns the same value every time, and the test would "certify" that one number.
+- Draw fresh data if the claim is about the data distribution. If every call trains on the same fixed dataset, the test is about the randomness of initialisation and optimisation given that dataset. That's often what you want. Just know which claim you're making.
+- Return a bounded metric: accuracy, AUC, an error rate, a loss clipped to a known range. An unbounded loss needs a `variance` or `moment_bound` declaration instead.
 
-## Testing a Trained Model
+## Testing a trained model
 
-When the object under test is one model, train it once in a fixture and sample predictions:
+When the thing under test is one model, train it once in a fixture and sample predictions:
 
 ```python
 import numpy as np
@@ -122,9 +116,9 @@ class TestTrainedModel:
 examples/test_training.py::TestTrainedModel::test_accuracy_on_fresh_examples PASSED [sequential, n=166/5081, observed=0.945783]
 ```
 
-The fixture is built once; each sample is the 0/1 correctness of one prediction on a freshly drawn example, so 166 samples cost far less than one training run. The claim is about *this* model: the test says nothing about what another seed would have produced.
+The fixture is built once. Each sample is whether one prediction on a freshly drawn example was right, so 166 samples cost far less than one training run. The claim is about this model. The test says nothing about what another seed would have produced.
 
-The same pattern works for any per-example metric with a known range &mdash; a squared error of a probability, a clipped loss, a calibration gap:
+The same pattern works for any per-example metric with a known range, such as the squared error of a probability, a clipped loss or a calibration gap:
 
 ```python
     @stochastic_test(expected=0.08, atol=0.02, bounds=(0.0, 1.0), side="less")
@@ -135,12 +129,12 @@ The same pattern works for any per-example metric with a known range &mdash; a s
 
 !!! note "Sampling from a finite test set"
 
-    If fresh examples cannot be generated, draw them uniformly *with replacement* from a held-out set: `i = rng.integers(len(test_set))`. The samples are then independent draws whose mean is the model's accuracy on that test set, and the test certifies exactly that quantity.
+    If you can't generate fresh examples, draw them uniformly *with replacement* from a held-out set: `i = rng.integers(len(test_set))`. The samples are then independent draws whose mean is the model's accuracy on that test set, and that is the quantity the test certifies.
 
-## Checklist
+## When it's still too expensive
 
-- State the claim one-sided (`side="greater"` for scores, `"less"` for errors).
-- Put the threshold where a real regression would cross it, with `atol` leaving room below what healthy runs achieve.
-- Keep `failure_prob` small; spend your budget on `miss_prob`.
-- Use `bounds` you are certain of. Add `variance` only with a margin you can defend.
-- Derive every seed from `rng`.
+Tens of training runs is a real cost. If one run takes seconds, 44 of them make a slow test. If one takes hours, nobody will run it.
+
+The options, best first: raise `miss_prob` and widen the tolerance as far as you can accept (the [table above](#how-many-runs-will-it-take) shows what that buys), declare the run-to-run variance if you've measured it, or test a trained model instead of the procedure.
+
+If none of that fits the budget, you'll end up fixing a seed and asserting on the result. That's a reasonable thing to do as long as you know what it tests, which is one draw. It tells you the code still produces what it produced last time. It doesn't tell you the procedure reaches the accuracy in expectation, and it can start failing after any change that shifts the random stream, bug or not.

@@ -5,25 +5,38 @@ repo_name: ddimmery/pytest-stochastic
 
 theme:
   name: material
-  font: false  # custom fonts loaded via extra.css
+  font: false  # self-hosted fonts, declared in extra.css
   icon:
     logo: material/dice-multiple
     repo: fontawesome/brands/github
   palette:
+    # Colours come from docs/stylesheets/extra.css; "custom" keeps Material
+    # from layering one of its own palettes on top.
+    - media: "(prefers-color-scheme)"
+      primary: custom
+      accent: custom
+      toggle:
+        icon: material/circle-half-full
+        name: "Theme: system. Switch to light."
     - media: "(prefers-color-scheme: light)"
       scheme: default
+      primary: custom
+      accent: custom
       toggle:
-        icon: material/brightness-7
-        name: Switch to dark mode
+        icon: material/white-balance-sunny
+        name: "Theme: light. Switch to dark."
     - media: "(prefers-color-scheme: dark)"
       scheme: slate
+      primary: custom
+      accent: custom
       toggle:
-        icon: material/brightness-4
-        name: Switch to light mode
+        icon: material/weather-night
+        name: "Theme: dark. Switch to system."
   features:
     - content.code.copy
     - content.code.annotate
     - navigation.tabs
+    - navigation.tabs.sticky
     - navigation.sections
     - navigation.expand
     - navigation.top
@@ -31,6 +44,7 @@ theme:
     - navigation.instant
     - navigation.tracking
     - toc.follow
+    - toc.integrate
     - search.suggest
     - search.highlight
     - header.autohide
@@ -54,9 +68,12 @@ markdown_extensions:
   - md_in_html
   - toc:
       permalink: true
+      title: Contents
 
 extra_javascript:
-  - https://unpkg.com/mathjax@3/es5/tex-mml-chtml.js
+  - javascripts/external-links.js
+  - javascripts/mathjax.js
+  - https://cdn.jsdelivr.net/npm/mathjax@4.1.3/tex-mml-chtml.js
 
 plugins:
   - search
@@ -71,16 +88,16 @@ plugins:
 
 nav:
   - Home: index.md
-  - Getting Started: getting-started.md
-  - User Guide:
-      - Worked Example: guide/example.md
+  - Getting started: getting-started.md
+  - User guide:
+      - Worked example: guide/example.md
       - "@stochastic_test": guide/stochastic-test.md
-      - Early Stopping: guide/sequential.md
-      - Testing ML Training: guide/ml-training.md
+      - Early stopping: guide/sequential.md
+      - Testing ML training: guide/ml-training.md
       - "@distributional_test": guide/distributional-test.md
-      - RNG & Reproducibility: guide/rng.md
-      - Tune Mode: guide/tune-mode.md
+      - RNG & reproducibility: guide/rng.md
+      - Tune mode: guide/tune-mode.md
   - Reference:
-      - Concentration Bounds: bounds.md
+      - Concentration bounds: bounds.md
       - Configuration: configuration.md
       - API: api.md

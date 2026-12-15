@@ -1,8 +1,8 @@
 # @stochastic_test
 
-The `@stochastic_test` decorator turns a scalar-returning function into a stochastic test with guaranteed error rates.
+`@stochastic_test` turns a function that returns one random number into a test of that number's mean, with stated error rates.
 
-## Basic Usage
+## Basic usage
 
 ```python
 from pytest_stochastic import stochastic_test
@@ -16,25 +16,20 @@ def test_uniform_mean(rng):
     return rng.uniform(0, 1)
 ```
 
-The decorator:
+The parameters are validated when the module is imported, so a misconfigured test fails at collection instead of halfway through a run. From what you declared, the decorator picks the tightest applicable [concentration bound](../bounds.md) and takes its sample size as the worst case, $n_{\max}$. At test time it calls your function repeatedly, checks each sample against the declared properties, and stops as soon as the verdict is certified. If that never happens it stops at $n_{\max}$, where the fixed-sample-size rule decides.
 
-1. Validates all parameters at import time (misconfigurations fail immediately)
-2. Selects the tightest applicable concentration inequality and from it the worst-case sample size $n_{\max}$
-3. At test time, calls your function repeatedly, checks each sample against the declared properties, and updates its evidence
-4. Stops as soon as a verdict is certified &mdash; or at $n_{\max}$, where the fixed-sample-size rule decides
-
-## What the Test Guarantees
+## What the test guarantees
 
 Let $\mu$ be the true mean of your function's return value, $\mu_0$ the `expected` value and $\text{tol}$ the tolerance. Whenever the declared distributional properties hold:
 
 | | The claim under test | The test ... | with probability at most |
 |---|---|---|---|
-| **No flakiness** | holds ($\mu = \mu_0$; or $\mu \ge \mu_0$ for `side="greater"`; or $\mu \le \mu_0$ for `side="less"`) | fails | `failure_prob` |
-| **Detection** | is violated by $2\,\text{tol}$ or more | passes | `miss_prob` |
+| No flakiness | holds ($\mu = \mu_0$; or $\mu \ge \mu_0$ for `side="greater"`; or $\mu \le \mu_0$ for `side="less"`) | fails | `failure_prob` |
+| Detection | is violated by $2\,\text{tol}$ or more | passes | `miss_prob` |
 
-For a violation smaller than $2\,\text{tol}$ neither guarantee applies; the test then passes if the estimated mean is within $\text{tol}$ of `expected` and fails otherwise. Pick the tolerance so that a deviation of $2\,\text{tol}$ is one you definitely want caught, and one much smaller than $\text{tol}$ is one you are content to accept.
+For a violation smaller than $2\,\text{tol}$ neither guarantee applies; the test then passes if the estimated mean is within $\text{tol}$ of `expected` and fails otherwise. Pick the tolerance so that a deviation of $2\,\text{tol}$ is one you definitely want caught, and one much smaller than $\text{tol}$ is one you can live with.
 
-[Early Stopping](sequential.md) explains how both guarantees are maintained while stopping early.
+[Early stopping](sequential.md) explains how both guarantees survive stopping early.
 
 ## Parameters
 
@@ -46,11 +41,11 @@ The expected value of the test statistic.
 
 #### Tolerance: `atol` and `rtol`
 
-The effective tolerance is computed as:
+The tolerance is
 
 $$\text{tol} = \text{atol} + \text{rtol} \times |\text{expected}|$$
 
-At least one of `atol` or `rtol` must be positive. When `expected=0`, you must use `atol` since relative tolerance is meaningless.
+At least one of `atol` and `rtol` must be positive. When `expected=0` a relative tolerance means nothing, so use `atol`.
 
 ```python
 # Absolute tolerance of 0.01
@@ -63,9 +58,9 @@ At least one of `atol` or `rtol` must be positive. When `expected=0`, you must u
 @stochastic_test(expected=3.14, atol=0.001, rtol=0.01, bounds=(0, 10))
 ```
 
-### Distributional Properties
+### Distributional properties
 
-At least one must be declared. Every guarantee is conditional on the declared properties being true, so declare only what you can justify &mdash; and prefer declarations the framework can check.
+Declare at least one. Every guarantee is conditional on what you declare being true, so declare only what you can justify, and prefer declarations the framework can check.
 
 #### `bounds` (tuple[float, float])
 
@@ -75,13 +70,13 @@ A tuple `(a, b)` such that every sample lies in $[a, b]$. `expected` must lie wi
 @stochastic_test(expected=0.5, atol=0.05, bounds=(0, 1))
 ```
 
-This is the one property the framework **verifies**: a sample outside the bounds (beyond floating-point noise) fails the test with a [`PropertyViolationError`](../api.md). Bounds are also the most efficient declaration to stop early on: the evidence process for bounded data adapts automatically to the variance it observes, so a statistic that varies little settles quickly even when its range is wide.
+This is the one property the framework verifies: a sample outside the bounds (beyond floating-point noise) fails the test with a [`PropertyViolationError`](../api.md). Bounds are also the best declaration for stopping early. The evidence for bounded data adapts to the variance it observes, so a statistic that varies little settles quickly even when its range is wide.
 
-The worst-case sample size uses where `expected` sits within the bounds: a mean near either end of the range implies a small variance, so an accuracy near 0.95 needs under half the worst case of a mean of 0.5.
+The worst case depends on where `expected` sits within the bounds. A mean near either end of the range implies a small variance, so an accuracy near 0.95 needs under half the worst case of a mean of 0.5.
 
 #### `variance` (float)
 
-An upper bound on $\text{Var}(X_i)$. Usable on its own &mdash; no bounds or tail assumptions needed, so it covers heavy-tailed statistics &mdash; and combined with `bounds` it tightens the worst case further.
+An upper bound on $\text{Var}(X_i)$. It works on its own, with no bounds or tail assumptions, so it covers heavy-tailed statistics. Combined with `bounds` it tightens the worst case further. If you don't know the variance, [tune mode](tune-mode.md) can estimate a bound for you.
 
 ```python
 @stochastic_test(expected=0.5, atol=0.05, variance=1/12)
@@ -113,13 +108,13 @@ Set to `True` if the distribution is symmetric about its mean. Requires `bounds`
 )
 ```
 
-### Test Configuration
+### Test configuration
 
 #### `failure_prob` (float, default: 1e-8)
 
-Bound on the probability of a **false failure** (a correct implementation failing the test). It is the flakiness of the test.
+Bound on the probability of a false failure: a correct implementation failing the test. This is the test's flakiness.
 
-A stricter `failure_prob` raises the worst-case sample size $n_{\max}$ and the evidence required to *fail* a test, but hardly affects how many samples a *passing* test uses &mdash; so there is little reason to relax it.
+A stricter `failure_prob` raises $n_{\max}$ and the evidence needed to *fail* a test, but hardly changes how many samples a *passing* test uses. There is little reason to relax it.
 
 ```python
 # Fails falsely less than once in 10 billion runs; a passing run is no slower
@@ -128,7 +123,7 @@ A stricter `failure_prob` raises the worst-case sample size $n_{\max}$ and the e
 
 #### `miss_prob` (float, default: `max(failure_prob, 1e-3)`)
 
-Bound on the probability of a **false pass** (the test passing although the mean is off by $2\,\text{tol}$ or more). It is the parameter that determines how many samples a passing test uses.
+Bound on the probability of a false pass: the test passing although the mean is off by $2\,\text{tol}$ or more. This is the parameter that decides how many samples a passing test uses.
 
 ```python
 # Expensive samples: accept a 5% chance of missing a regression on any one run
@@ -138,17 +133,17 @@ Bound on the probability of a **false pass** (the test passing although the mean
 @stochastic_test(expected=0.5, atol=0.05, bounds=(0, 1), miss_prob=1e-8)
 ```
 
-The default is deliberately looser than `failure_prob`. A false failure costs someone an investigation on every occurrence across every run of a healthy suite; a false pass only matters when the code is actually broken, and a broken build is tested again on every later run. A regression that slips through one run with probability $10^{-3}$ slips through two with probability $10^{-6}$.
+The default is deliberately looser than `failure_prob`. A false failure costs someone an investigation every time it happens, on any run of a healthy suite. A false pass only matters when the code is actually broken, and broken code is tested again on every later run: a regression that slips through one run with probability $10^{-3}$ slips through two with probability $10^{-6}$.
 
 #### `side` (str, default: "two-sided")
 
 Which claim is tested:
 
-- `"two-sided"` &mdash; $\mu = \mu_0$. Passes when $|\hat{\mu} - \mu_0| < \text{tol}$.
-- `"greater"` &mdash; $\mu \ge \mu_0$. Passes when $\hat{\mu} > \mu_0 - \text{tol}$; fails only if the mean is too *low*.
-- `"less"` &mdash; $\mu \le \mu_0$. Passes when $\hat{\mu} < \mu_0 + \text{tol}$; fails only if the mean is too *high*.
+- `"two-sided"`: $\mu = \mu_0$. Passes when $|\hat{\mu} - \mu_0| < \text{tol}$.
+- `"greater"`: $\mu \ge \mu_0$. Passes when $\hat{\mu} > \mu_0 - \text{tol}$; fails only if the mean is too *low*.
+- `"less"`: $\mu \le \mu_0$. Passes when $\hat{\mu} < \mu_0 + \text{tol}$; fails only if the mean is too *high*.
 
-One-sided tests are the natural form for quality thresholds ("accuracy is at least 0.9", "error is at most 0.05") and need fewer samples, since only one direction has to be ruled out.
+One-sided tests suit quality thresholds ("accuracy is at least 0.9", "error is at most 0.05"). They need fewer samples, since only one direction has to be ruled out.
 
 ```python
 @stochastic_test(
@@ -158,7 +153,7 @@ One-sided tests are the natural form for quality thresholds ("accuracy is at lea
 
 #### `seed` (int | None, default: None)
 
-Fix the RNG seed for deterministic reproducibility. When `None`, a random seed is generated and reported on failure for debugging.
+Fixes the RNG seed, which makes the test deterministic. With `None`, a random seed is generated and reported on failure. See [RNG & reproducibility](rng.md) for when fixing it is a good idea.
 
 ```python
 @stochastic_test(expected=0.5, atol=0.05, bounds=(0, 1), seed=42)
@@ -166,21 +161,21 @@ Fix the RNG seed for deterministic reproducibility. When `None`, a random seed i
 
 #### `sequential` (bool, default: True)
 
-Set to `False` to disable early stopping: the test then always draws the full fixed sample size and applies the classical rule. Use it when you need the sample count to be identical on every run, or to compare against the fixed-sample-size behaviour.
+Set to `False` to turn early stopping off. The test then always draws the full fixed sample size and applies the classical rule. Use it when the sample count has to be identical on every run, or to compare against fixed-sample-size behaviour.
 
 ```python
 @stochastic_test(expected=0.5, atol=0.05, bounds=(0, 1), sequential=False)
 ```
 
-## Test Function Signature
+## Test function signature
 
-Your test function is called once per sample and must return one **finite numeric scalar**: a Python or NumPy number, or a zero-dimensional array or tensor (`np.asarray(0.3)`, a 0-d PyTorch or JAX tensor). Booleans, arrays with more than one element, `NaN` and infinities are rejected with an error that names the offending call.
+Your test function is called once per sample and must return one finite numeric scalar: a Python or NumPy number, or a zero-dimensional array or tensor (`np.asarray(0.3)`, a 0-d PyTorch or JAX tensor). Booleans, arrays with more than one element, `NaN` and infinities are rejected with an error that names the offending call.
 
 Each call must be an independent draw from the same distribution; the guarantees are statements about the mean of that distribution.
 
 ### Randomness
 
-If the function has an `rng` parameter, it receives a seeded `numpy.random.Generator` (see [RNG & Reproducibility](rng.md)):
+If the function has an `rng` parameter, it receives a seeded `numpy.random.Generator` (see [RNG & reproducibility](rng.md)):
 
 ```python
 @stochastic_test(expected=3.5, atol=0.2, bounds=(1, 6))
@@ -213,20 +208,19 @@ class TestSampler:
         return self.scale * rng.uniform(0, 1)
 ```
 
-Because fixtures are shared between the calls, a fixture that is itself random (a model trained in the fixture, say) is held *fixed* for the test: the claim tested is then about that particular object. To test the randomness of the construction itself, do the construction inside the test function. [Testing ML Training](ml-training.md) discusses the difference.
+Because fixtures are shared between the calls, a fixture that is itself random (a model trained in the fixture, say) is held fixed for the test, and the claim tested is about that particular object. To test the randomness of the construction, do the construction inside the test function. [Testing ML training](ml-training.md) covers the difference.
 
-## How Samples Are Spent
+## How samples are spent
 
-Two things determine the cost of a test:
+A test never draws more than $n_{\max}$. To get it, the framework evaluates every [concentration bound](../bounds.md) that applies to the declared properties and takes the one needing the fewest samples.
 
-- **The worst case, $n_{\max}$.** The framework evaluates every [concentration bound](../bounds.md) applicable to the declared properties and takes the one needing the fewest samples. A test never draws more than this.
-- **The evidence.** After each sample the framework updates anytime-valid evidence against "the claim holds" and against "the claim is violated by $2\,\text{tol}$". The test stops when one of them is refuted at the required level. How soon depends on the data: a statistic with little noise, or a mean far from the boundary being ruled out, stops early.
+Most tests stop well short of that. After each sample the framework updates anytime-valid evidence against "the claim holds" and against "the claim is violated by $2\,\text{tol}$", and the test stops when one of the two is refuted at the required level. How soon depends on the data: a statistic with little noise, or a mean far from the boundary being ruled out, stops early.
 
-Samples are examined in small batches sized so that the bookkeeping stays negligible next to cheap test functions, while a function that takes longer than a fraction of a millisecond is examined after every single call &mdash; an expensive sample is never followed by an unnecessary one. Batching does not affect the verdict or the reported sample count.
+Cheap test functions are examined in small batches, so the bookkeeping stays negligible. A function that takes longer than a fraction of a millisecond is examined after every call, so an expensive sample is never followed by an unnecessary one. Batching changes neither the verdict nor the reported sample count.
 
-## Verbose Output
+## Verbose output
 
-With `pytest -v`, stochastic tests report how they were decided:
+With `pytest -v`, each test reports how it was decided:
 
 ```
 test_example.py::test_mean PASSED [sequential, n=157/3702, observed=0.50796]
@@ -238,7 +232,7 @@ test_example.py::test_mean PASSED [sequential, n=157/3702, observed=0.50796]
 test_example.py::test_mean PASSED [bentkus, n=3581, observed=0.498212]
 ```
 
-On failure, the seed is reported for reproduction:
+A failure reports the seed, so you can reproduce it:
 
 ```
 FAILED [sequential, n=59/3702, seed=12345]: observed mean 0.652 is incompatible

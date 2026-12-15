@@ -1,32 +1,27 @@
-# Concentration Bounds Reference
+# Concentration bounds reference
 
 Every stochastic test has a worst-case sample size $n_{\max}$: the number of samples at which the fixed-sample-size rule "pass iff the estimate is within $\varepsilon$ of `expected`" is guaranteed to honour both error budgets. pytest-stochastic computes it from the tightest applicable concentration inequality in the registry described here.
 
-With [early stopping](guide/sequential.md) (the default) most tests finish long before $n_{\max}$; the bound then acts as the cap and decides the tests that reach it. With `sequential=False` the test always draws exactly this many samples.
+With [early stopping](guide/sequential.md), which is the default, most tests finish long before $n_{\max}$. The bound is then the cap, and it decides the tests that reach it. With `sequential=False` the test always draws exactly this many samples.
 
-## What a Bound Has to Deliver
+## What a bound has to deliver
 
 The fixed-$n$ rule must control two kinds of event (see [the guarantees](guide/sequential.md#the-two-hypotheses)):
 
-- a **false failure**: the claim holds, yet the estimate lands $\varepsilon$ or more away on a failing side. A two-sided test has two such tails, a one-sided test one;
-- a **false pass**: the mean is off by $2\varepsilon$ or more, yet the estimate lands within $\varepsilon$ of `expected` &mdash; again a deviation of at least $\varepsilon$ from the true mean, in one direction.
+- a *false failure*: the claim holds, yet the estimate lands $\varepsilon$ or more away on a failing side. A two-sided test has two such tails, a one-sided test one;
+- a *false pass*: the mean is off by $2\varepsilon$ or more, yet the estimate lands within $\varepsilon$ of `expected`. That is again a deviation of at least $\varepsilon$ from the true mean, in one direction.
 
-So every event is "the estimator misses the true mean by $\varepsilon$ in one direction", and a bound is sound once each such tail has probability at most the **per-tail budget**
+So every event is "the estimator misses the true mean by $\varepsilon$ in one direction", and a bound is sound once each such tail has probability at most the *per-tail budget*
 
 $$\tau = \min\!\Big(\frac{\delta}{k},\; \beta\Big), \qquad L = \ln\frac{1}{\tau},$$
 
 where $\delta$ is the false-failure budget, $\beta$ the false-pass budget and $k = 2$ for two-sided tests, $k = 1$ for one-sided ones. With `sequential=False`, $\delta$ = `failure_prob` and $\beta$ = `miss_prob`: for a two-sided test at the default budgets this is the familiar $L = \ln(2/\texttt{failure\_prob})$. With early stopping the fixed-$n$ stage receives half of each budget (the sequential stage takes the rest), i.e. $L = \ln(4/\texttt{failure\_prob})$, which raises $n_{\max}$ by a few percent.
 
-## Bound Selection
+## Bound selection
 
-For a given test, the framework:
+For a given test, the framework keeps the bounds whose required properties were all declared and which support the requested `side`, evaluates the sample size each of them needs, and selects the one needing the fewest samples.
 
-1. Filters bounds whose required properties are among the declared properties
-2. Filters bounds that support the requested test side
-3. Evaluates each remaining bound's sample size formula
-4. Selects the bound requiring the fewest samples
-
-## Available Bounds
+## Available bounds
 
 ### Hoeffding
 
@@ -86,13 +81,13 @@ $$n = \left\lceil \frac{2\sigma^2 L}{\varepsilon^2} + \frac{2(b-a) L}{3\varepsil
 
 Exploits both the range and a declared variance. Its second term grows with the range, so for a variable with a wide range and a small variance Catoni (below) is usually tighter.
 
-### Bernstein (Tuned)
+### Bernstein (tuned)
 
 **Required properties:** `bounds`, `variance_tuned`
 **Sides:** two-sided, greater, less
 **Estimator:** sample mean
 
-Same formula as Bernstein, but uses the machine-discovered variance from `--stochastic-tune` instead of a user-declared variance. The tuned variance is a distribution-free upper confidence bound (Maurer-Pontil), so the resulting guarantee is $\text{failure\_prob} + \text{confidence}$ (the UCB's own failure budget, $10^{-8}$ by default). See [Tune Mode](guide/tune-mode.md).
+Same formula as Bernstein, but uses the machine-discovered variance from `--stochastic-tune` instead of a user-declared variance. The tuned variance is a distribution-free upper confidence bound (Maurer-Pontil), so the resulting guarantee is $\text{failure\_prob} + \text{confidence}$ (the UCB's own failure budget, $10^{-8}$ by default). See [Tune mode](guide/tune-mode.md).
 
 ### Sub-Gaussian
 
@@ -112,7 +107,7 @@ For distributions satisfying the sub-Gaussian tail condition with parameter $\si
 
 The bound for heavy tails: it needs only a moment bound, no range and no tail condition.
 
-With a variance bound $\sigma^2$ &mdash; declared directly, tuned, or implied by `moment_bound=(p, M)` with $p \ge 2$ through $\sigma^2 \le M^{2/p}$ (Lyapunov) &mdash; Catoni's M-estimator (Catoni 2012) with influence function $\psi(x) = \text{sign}(x) \cdot \ln(1 + |x| + x^2/2)$ requires
+With a variance bound $\sigma^2$ (declared directly, tuned, or implied by `moment_bound=(p, M)` with $p \ge 2$ through $\sigma^2 \le M^{2/p}$, by Lyapunov's inequality), Catoni's M-estimator (Catoni 2012) with influence function $\psi(x) = \text{sign}(x) \cdot \ln(1 + |x| + x^2/2)$ requires
 
 $$n = \left\lceil 2 L \left(\frac{\sigma^2}{\varepsilon^2} + 1\right) \right\rceil,$$
 
@@ -122,7 +117,7 @@ For `moment_bound=(p, M)` with $1 < p < 2$ (possibly infinite variance), the est
 
 $$B = \left\lceil \left(\frac{8M}{\varepsilon^p}\right)^{1/(p-1)} \right\rceil, \quad k_b = \lceil 8 L \rceil, \quad n = k_b \cdot B$$
 
-### Median-of-Means
+### Median-of-means
 
 **Required properties:** `variance`
 **Sides:** two-sided, greater, less
@@ -162,7 +157,7 @@ The effect of where the mean sits in the range, for the bounds that use it (same
 
 The ordering depends on the specific parameters, which is why the framework evaluates every applicable bound rather than following a fixed preference. (A bounded distribution is always sub-Gaussian with $\sigma = (b-a)/2$, which exactly recovers Hoeffding; the sub-Gaussian bound only helps when you can certify a smaller $\sigma$.)
 
-These are worst cases. The same test with early stopping typically uses a small fraction of them &mdash; see [Early Stopping](guide/sequential.md#what-determines-the-sample-count).
+These are worst cases. The same test with early stopping typically uses a small fraction of them: see [Early stopping](guide/sequential.md#what-determines-the-sample-count).
 
 ## References
 

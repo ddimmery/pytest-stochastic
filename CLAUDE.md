@@ -41,3 +41,16 @@ Docs live in `docs/` and are built with [MkDocs Material](https://squidfunk.gith
 Install docs dependencies with `uv sync --group docs`. The navigation structure is
 defined in `mkdocs.yml`. API reference pages use
 [mkdocstrings](https://mkdocstrings.github.io/) to auto-generate from docstrings.
+
+Write the docs in the voice of the author's writeup at
+https://ddimmery.com/posts/pytest-stochastic/, without copying it: plain, direct,
+second person, short. Say where the tool does not help (expensive samples). Keep
+the home page and `README.md` brief and let the guides carry the detail, explaining
+each thing once and linking to it from elsewhere. Avoid feature lists with bold
+lead-ins, marketing claims, and boilerplate sections ("Best practices", "Next
+steps", "Checklist"). Keep every number reproducible from the code, and use
+sentence case for headings and nav labels.
+
+The site's look follows ddimmery.com: tokens and layout in
+`docs/stylesheets/extra.css`, fonts self-hosted in `docs/assets/fonts/`, MathJax 4
+with Neo-Euler configured in `docs/javascripts/mathjax.js`.

@@ -1,10 +1,11 @@
-# Worked Example: Testing a Linear Regression Estimator
+# Worked example: testing a linear regression estimator
 
-This end-to-end example shows every major feature of `pytest-stochastic` on a
-realistic task: **verifying that OLS recovers the true slope of a linear
-model**. Along the way you'll see how early stopping makes even the weakest
-declaration cheap, and how declaring progressively more distributional
-properties tightens the worst case as well.
+This page tests one estimator three times, declaring a bit more about it each
+time, to show what each declaration is worth. The task is to check that OLS
+recovers the true slope of a linear model. A classical fixed-sample-size test
+needs 75,886 samples when all it knows is the range, and 113 when it knows the
+sub-Gaussian parameter, for the same guarantee. With early stopping, even the
+weakest declaration turns out to be cheap.
 
 ## Setup
 
@@ -22,13 +23,13 @@ Because the design is fixed, we can write the OLS slope in closed form:
 $$\hat\beta_1 = \beta_1 + \frac{\sum (x_i - \bar{x})\,\varepsilon_i}{S_{XX}},
 \qquad S_{XX} = \sum (x_i - \bar{x})^2 \approx 8.50.$$
 
-Since the errors are bounded in $[-T, T]$, the estimator is **exactly** bounded:
+Since the errors are bounded in $[-T, T]$, the estimator is bounded too, exactly:
 
 $$\hat\beta_1 \in \Big[\beta_1 - \frac{T \sum |x_i - \bar{x}|}{S_{XX}},\;
 \beta_1 + \frac{T \sum |x_i - \bar{x}|}{S_{XX}}\Big]
 \approx [-2.46,\; 6.46].$$
 
-No clipping is needed &mdash; the bounds hold exactly.  The variance of
+No clipping is needed.  The variance of
 $\hat\beta_1$ equals $\text{Var}(\varepsilon) / S_{XX}$, where
 $\text{Var}(\varepsilon)$ is the exact variance of the truncated normal
 (slightly less than $\sigma^2$).  And because a truncated Gaussian inherits
@@ -74,12 +75,12 @@ def _ols_slope(rng):
 
 The module-level constants (`VARIANCE`, `SUB_GAUSSIAN_PARAM`, `LOWER`, `UPPER`)
 are derived once from the model and reused by the tests below.  Every declared
-property is exact &mdash; no approximations or negligibility arguments needed.
+property is exact, so nothing here rests on an approximation.
 
-## Step 1 &mdash; Bounds only
+## Step 1: bounds only
 
-The most basic declaration: we assert that every return value lies in
-$[\approx\!-2.46,\;\approx\!6.46]$ (which holds exactly by construction).
+The weakest declaration: every return value lies in
+$[\approx\!-2.46,\;\approx\!6.46]$, which holds by construction.
 
 ```python
 @stochastic_test(
@@ -98,26 +99,26 @@ alone. Hoeffding's inequality gives
 $$n_{\text{Hoeffding}} = \left\lceil \frac{(b - a)^2 \ln(2/\delta)}{2\,\varepsilon^2} \right\rceil = 75{,}886,$$
 
 because it must budget for the worst variance a variable with this range can
-have, $(b-a)^2/4 \approx 19.8$ &mdash; nearly 700 times the true variance of our
-estimator. The framework's worst case is in the same league ($n_{\max} =
+have, $(b-a)^2/4 \approx 19.8$. That is nearly 700 times the true variance of
+our estimator. The framework's worst case is about the same ($n_{\max} =
 73{,}076$, from the Bentkus bound).
 
-But the test does not run to the worst case. Its evidence process for bounded
-data grows at a rate set by the variance the samples *actually* have, so it
-discovers on its own that the slope estimates are tightly clustered, and stops:
+But the test doesn't run to the worst case. Its evidence for bounded data grows
+at a rate set by the variance the samples actually have, so it finds out on its
+own that the slope estimates are tightly clustered, and stops:
 
 ```{ .text .no-copy }
 examples/test_ols_slope.py::test_slope_bounds_only PASSED
     [sequential, n=172/73076, observed=1.99633]
 ```
 
-About 180 samples instead of 75,886 &mdash; a **400&times; reduction** with no
-additional knowledge declared.
+That's about 180 samples instead of 75,886, some 400 times fewer, with nothing
+more declared.
 
-## Step 2 &mdash; Bounds + variance
+## Step 2: bounds and variance
 
-Adding the variance $\text{Var}(\hat\beta_1) \approx 0.029$ tells the framework
-up front what Step 1 had to learn from the data:
+Declaring the variance $\text{Var}(\hat\beta_1) \approx 0.029$ tells the
+framework up front what step 1 had to learn from the data:
 
 ```python
 @stochastic_test(
@@ -131,8 +132,8 @@ def test_slope_bounds_and_variance(rng):
     return _ols_slope(rng)
 ```
 
-The worst case collapses from 73,076 to 153 samples. Several bounds can use a
-variance; the framework evaluates all of them and takes the cheapest:
+The worst case drops from 73,076 to 153 samples. Several bounds can use a
+variance. The framework evaluates all of them and takes the cheapest:
 
 | Fixed-$n$ bound | Samples |
 |---|--:|
@@ -141,7 +142,7 @@ variance; the framework evaluates all of them and takes the cheapest:
 | Catoni | 148 |
 
 Bernstein pays a range-dependent term $2(b-a)\ln(2/\delta)/(3\varepsilon)$ that
-dominates here because the range is so wide; Catoni's M-estimator depends on
+dominates here because the range is so wide. Catoni's M-estimator depends on
 the variance alone. With early stopping the typical run is shorter still:
 
 ```{ .text .no-copy }
@@ -149,12 +150,10 @@ examples/test_ols_slope.py::test_slope_bounds_and_variance PASSED
     [sequential, n=20/153, observed=1.99198]
 ```
 
-## Step 3 &mdash; Sub-Gaussian parameter
+## Step 3: sub-Gaussian parameter
 
-Because a truncated Gaussian inherits the sub-Gaussian property of its parent,
-the OLS slope is sub-Gaussian with parameter $\sigma / \sqrt{S_{XX}}$.  This is
-the tightest characterization of the tail behavior and avoids the looseness of
-the bounded-range assumption entirely:
+The OLS slope is sub-Gaussian with parameter $\sigma / \sqrt{S_{XX}}$. This
+describes the tails directly, so the wide range no longer enters at all:
 
 ```python
 @stochastic_test(
@@ -180,27 +179,23 @@ examples/test_ols_slope.py::test_slope_sub_gaussian PASSED
 pytest examples/test_ols_slope.py -v
 ```
 
-| Declared Properties | Fixed $n$, classical | Worst case $n_{\max}$ | Typical samples used |
+| Declared properties | Fixed $n$, classical | Worst case $n_{\max}$ | Typical samples used |
 |---|--:|--:|--:|
 | `bounds` | 75,886 (Hoeffding) | 73,076 | ~180 |
 | `bounds` + `variance` | 1,245 (Bernstein) | 153 | ~23 |
 | `sub_gaussian_param` | 113 (sub-Gaussian) | 117 | ~16 |
 
-All three tests verify the same property &mdash; that $\hat\beta_1$ concentrates
-around $2.0$ &mdash; with the same flakiness budget ($\delta = 10^{-8}$, i.e.
-less than one false failure in 100 million runs) and a false-pass probability of
-at most $10^{-3}$ for a slope that is off by $0.2$.
+All three tests check the same thing, that the mean of $\hat\beta_1$ is
+$2.0$, with the same flakiness budget ($\delta = 10^{-8}$, less than one false
+failure in 100 million runs) and a false-pass probability of at most $10^{-3}$
+for a slope that is off by $0.2$.
 
-Two lessons:
+Early stopping does most of the work. With nothing but bounds declared, the
+test still stops within a few hundred samples, because the evidence adapts to
+the data. What the stronger declarations buy is a smaller worst case, which
+matters when a test might land in the indifference zone, and a faster typical
+run when the declared property is much stronger than what the bounds imply.
 
-- **Early stopping does most of the work.** Even with nothing but bounds
-  declared, the test stops within a few hundred samples, because the evidence
-  adapts to the data.
-- **Declarations tighten the worst case**, which matters when a test might land
-  in the indifference zone, and they speed up the typical case further when the
-  declared property is much stronger than what bounds imply.
-
-The sample counts of the last column vary a little from run to run, since
-stopping depends on the data; the worst case never changes. To see how the
-counts respond to `miss_prob` and the tolerance, read
-[Early Stopping](sequential.md).
+The counts in the last column vary a little from run to run, since stopping
+depends on the data. The worst case never changes. To see how the counts
+respond to `miss_prob` and the tolerance, read [Early stopping](sequential.md).

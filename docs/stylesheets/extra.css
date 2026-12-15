@@ -1,155 +1,1244 @@
 /* ==========================================================================
-   pytest-stochastic docs — custom typography & palette
-   Aesthetic: warm, humanist, scholarly
-   Fonts: URW Classico (headings), Palatino stack (body), Monaspace Argon (code)
+   pytest-stochastic docs — the house style of ddimmery.com
+
+   These pages are meant to read as a sibling of the writeup at
+   https://ddimmery.com/posts/pytest-stochastic/: the same body and code
+   faces, an Optima clone for headings as there (MgOpen Cosmetica here, for
+   its licence, where the site has URW Classico), the same neutral grounds
+   with one red accent, hairline rules instead of boxes and shadows. The tokens below are that site's (src/styles/global.css
+   in ddimmery/web); the rest of the file maps them onto Material for MkDocs.
+
+   Units: Material sets the root font size to 20px where the site uses 16px,
+   so every rem taken from the site is multiplied by 0.8 here.
    ========================================================================== */
 
-/* --------------- Font imports --------------- */
+/* --------------- Fonts ---------------
+   Self-hosted, as on the site: no third-party requests. Browsers fetch only
+   the faces a page uses. See docs/assets/fonts/README.txt for provenance and
+   licences. The Cosmetica files are the upstream TrueType fonts, byte for
+   byte: their licence lets a modified font be distributed only under another
+   name, so they are not subset or recompressed. */
 
-/* URW Classico — humanist sans-serif (Optima lineage) for headings */
-@import url("https://fontlibrary.org//face/urw-classico");
-
-/* Monaspace Argon — humanist monospace from GitHub Next */
 @font-face {
-  font-family: "Monaspace Argon";
-  font-style: normal;
-  font-display: swap;
+  font-family: "Domitian";
+  src: url("../assets/fonts/Domitian-Roman.woff2") format("woff2");
   font-weight: 400;
-  src: url(https://cdn.jsdelivr.net/fontsource/fonts/monaspace-argon@latest/latin-400-normal.woff2) format("woff2"),
-       url(https://cdn.jsdelivr.net/fontsource/fonts/monaspace-argon@latest/latin-400-normal.woff) format("woff");
-}
-@font-face {
-  font-family: "Monaspace Argon";
   font-style: normal;
   font-display: swap;
+}
+@font-face {
+  font-family: "Domitian";
+  src: url("../assets/fonts/Domitian-Italic.woff2") format("woff2");
+  font-weight: 400;
+  font-style: italic;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Domitian";
+  src: url("../assets/fonts/Domitian-Bold.woff2") format("woff2");
   font-weight: 700;
-  src: url(https://cdn.jsdelivr.net/fontsource/fonts/monaspace-argon@latest/latin-700-normal.woff2) format("woff2"),
-       url(https://cdn.jsdelivr.net/fontsource/fonts/monaspace-argon@latest/latin-700-normal.woff) format("woff");
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Domitian";
+  src: url("../assets/fonts/Domitian-BoldItalic.woff2") format("woff2");
+  font-weight: 700;
+  font-style: italic;
+  font-display: swap;
 }
 
-/* --------------- Colour palette --------------- */
-
-/* Light mode — warm teal primary, goldenrod accent */
-/* Selectors use body[] to override Material's built-in palette declarations */
-:root,
-body[data-md-color-scheme="default"] {
-  --md-primary-fg-color:            #2a6b5c;
-  --md-primary-fg-color--light:     #3d8b7a;
-  --md-primary-fg-color--dark:      #1d5349;
-  --md-primary-bg-color:            #fff;
-  --md-primary-bg-color--light:     #ffffffb3;
-
-  --md-accent-fg-color:             #b8860b;
-  --md-accent-fg-color--transparent: #b8860b1a;
-
-  --md-default-fg-color:            #2d2d2d;
-  --md-default-fg-color--light:     #555;
-  --md-default-fg-color--lighter:   #999;
-  --md-default-fg-color--lightest:  #ccc;
+@font-face {
+  font-family: "MgOpen Cosmetica";
+  src: url("../assets/fonts/MgOpenCosmeticaRegular.ttf") format("truetype");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "MgOpen Cosmetica";
+  src: url("../assets/fonts/MgOpenCosmeticaOblique.ttf") format("truetype");
+  font-weight: 400;
+  font-style: italic;
+  font-display: swap;
+}
+@font-face {
+  font-family: "MgOpen Cosmetica";
+  src: url("../assets/fonts/MgOpenCosmeticaBold.ttf") format("truetype");
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "MgOpen Cosmetica";
+  src: url("../assets/fonts/MgOpenCosmeticaBoldOblique.ttf") format("truetype");
+  font-weight: 700;
+  font-style: italic;
+  font-display: swap;
 }
 
-/* Dark mode — slightly brighter teal, warm gold */
-body[data-md-color-scheme="slate"] {
-  --md-primary-fg-color:            #3d8b7a;
-  --md-primary-fg-color--light:     #4a9e8e;
-  --md-primary-fg-color--dark:      #2a6b5c;
-
-  --md-accent-fg-color:             #daa520;
-  --md-accent-fg-color--transparent: #daa5201a;
+@font-face {
+  font-family: "Monaspace Argon";
+  src: url("../assets/fonts/MonaspaceArgon-Variable.woff2") format("woff2");
+  font-weight: 200 800;
+  font-style: normal;
+  font-display: swap;
 }
 
-/* --------------- Typography --------------- */
+/* Local fallbacks resized to the web fonts' metrics, so text barely moves
+   when the real face swaps in. */
+@font-face {
+  font-family: "Domitian fallback";
+  src: local("Times New Roman");
+  font-weight: 400;
+  size-adjust: 110.3365%;
+  ascent-override: 65.8054%;
+  descent-override: 24.8264%;
+  line-gap-override: 18.1441%;
+}
+@font-face {
+  font-family: "Domitian fallback";
+  src: local("Times New Roman Bold");
+  font-weight: 700;
+  size-adjust: 103.6117%;
+  ascent-override: 70.0764%;
+  descent-override: 26.4377%;
+  line-gap-override: 19.3217%;
+}
+@font-face {
+  font-family: "MgOpen Cosmetica fallback";
+  src: local("Arial");
+  font-weight: 400;
+  size-adjust: 96.1078%;
+  ascent-override: 94.8935%;
+  descent-override: 27.9894%;
+  line-gap-override: 0%;
+}
+@font-face {
+  font-family: "MgOpen Cosmetica fallback";
+  src: local("Arial Bold");
+  font-weight: 700;
+  size-adjust: 92.1545%;
+  ascent-override: 100.592%;
+  descent-override: 30.0582%;
+  line-gap-override: 0%;
+}
+@font-face {
+  font-family: "Monaspace Argon fallback";
+  src: local("Courier New");
+  font-weight: 200 800;
+  size-adjust: 103.3165%;
+  ascent-override: 75.7381%;
+  descent-override: 21.0518%;
+  line-gap-override: 19.358%;
+}
+
+/* --------------- Tokens --------------- */
 
 :root {
-  --md-text-font: "Palatino Linotype", Palatino, "Book Antiqua",
-                  "URW Palladio L", Domitian, serif;
-  --md-code-font: "Monaspace Argon", "Fira Code", "SFMono-Regular",
-                  Consolas, "Liberation Mono", monospace;
+  --font-body: "Domitian", "Domitian fallback", Palatino, "Palatino Linotype",
+    Georgia, serif;
+  --font-heading: "MgOpen Cosmetica", "MgOpen Cosmetica fallback", Optima, Candara,
+    "Gill Sans", sans-serif;
+  --font-mono: "Monaspace Argon", "Monaspace Argon fallback", ui-monospace,
+    SFMono-Regular, Menlo, monospace;
+
+  /* Neutral grounds, the Hertie red as the single accent. */
+  --paper: #fcfcfd;
+  --paper-raised: #f1f2f4;
+  --paper-sunken: #e9eaed;
+  --ink: #1b1c1e;
+  --ink-soft: #3e4145;
+  --ink-muted: #5f6368;
+  --rule: #e1e3e6;
+  --rule-strong: #c4c7cc;
+  --accent: #ba0020;
+  --accent-hover: #8d0018;
+  --accent-wash: #ba002012;
+  --selection: #ba002026;
+  --shadow: #14161814;
+  --code-surface: #f6f7f9;
+
+  /* Fluid type scale: the site's "dense" steps for small and body text, its
+     regular steps for headings. */
+  --step--2: clamp(0.568rem, 0.56rem + 0.08vw, 0.6rem);
+  --step--1: clamp(0.664rem, 0.648rem + 0.1vw, 0.704rem);
+  --step-0: clamp(0.776rem, 0.76rem + 0.14vw, 0.84rem);
+  --step-1: clamp(0.992rem, 0.928rem + 0.35vw, 1.152rem);
+  --step-2: clamp(1.168rem, 1.056rem + 0.62vw, 1.44rem);
+  --step-3: clamp(1.376rem, 1.2rem + 1vw, 1.8rem);
+  --step-4: clamp(1.624rem, 1.344rem + 1.55vw, 2.248rem);
+
+  --space-xs: 0.28rem;
+  --space-s: 0.56rem;
+  --space-m: 1.12rem;
+  --space-l: 2.08rem;
+  --space-xl: 3.6rem;
+  --radius: 3px;
+  --measure: 44rem;
+
+  --md-text-font: var(--font-body);
+  --md-code-font: var(--font-mono);
 }
 
-/* Body text — serif, generous line height for readability */
-.md-typeset {
-  line-height: 1.72;
+[data-md-color-scheme="slate"] {
+  --paper: #131416;
+  --paper-raised: #1c1d20;
+  --paper-sunken: #0e0f10;
+  --ink: #e9eaec;
+  --ink-soft: #cfd2d6;
+  --ink-muted: #969ba0;
+  --rule: #2d2f33;
+  --rule-strong: #454951;
+  --accent: #f2596d;
+  --accent-hover: #ff8092;
+  --accent-wash: #f2596d1f;
+  --selection: #f2596d3d;
+  --shadow: #00000080;
+  --code-surface: #1a1b1e;
+}
+
+/* --------------- Material's variables, in terms of the tokens ---------------
+   Repeated on <body> (which carries the scheme attribute) because a custom
+   property is resolved where it is declared: declared on :root alone, these
+   would keep the light values in dark mode. */
+
+:root,
+[data-md-color-scheme="default"],
+[data-md-color-scheme="slate"] {
+  --md-default-fg-color: var(--ink);
+  --md-default-fg-color--light: var(--ink-muted);
+  --md-default-fg-color--lighter: var(--rule-strong);
+  --md-default-fg-color--lightest: var(--rule);
+  --md-default-bg-color: var(--paper);
+  --md-default-bg-color--light: color-mix(in srgb, var(--paper) 54%, transparent);
+  --md-default-bg-color--lighter: color-mix(in srgb, var(--paper) 26%, transparent);
+  --md-default-bg-color--lightest: color-mix(in srgb, var(--paper) 7%, transparent);
+
+  /* "Primary" is the header ground in Material, so it is paper, not red. */
+  --md-primary-fg-color: var(--paper);
+  --md-primary-fg-color--light: var(--paper-raised);
+  --md-primary-fg-color--dark: var(--paper-raised);
+  --md-primary-bg-color: var(--ink);
+  --md-primary-bg-color--light: var(--ink-muted);
+  --md-accent-fg-color: var(--accent);
+  --md-accent-fg-color--transparent: var(--accent-wash);
+  --md-accent-bg-color: var(--paper);
+  --md-accent-bg-color--light: var(--paper);
+
+  --md-typeset-color: var(--ink);
+  --md-typeset-a-color: var(--accent);
+  --md-typeset-mark-color: var(--selection);
+  --md-typeset-kbd-color: var(--paper-raised);
+  --md-typeset-kbd-accent-color: var(--paper);
+  --md-typeset-kbd-border-color: var(--rule-strong);
+  --md-typeset-table-color: var(--rule);
+  --md-typeset-table-color--light: var(--paper-raised);
+
+  --md-admonition-fg-color: var(--ink);
+  --md-admonition-bg-color: var(--paper-raised);
+
+  --md-footer-fg-color: var(--ink);
+  --md-footer-fg-color--light: var(--ink-muted);
+  --md-footer-fg-color--lighter: var(--ink-muted);
+  --md-footer-bg-color: var(--paper);
+  --md-footer-bg-color--dark: var(--paper);
+
+  --md-shadow-z1: 0 2px 10px var(--shadow);
+  --md-shadow-z2: 0 2px 10px var(--shadow);
+  --md-shadow-z3: 0 2px 10px var(--shadow);
+
+  /* Code: the site's surface with GitHub's high-contrast token colours, the
+     pair the writeup's code blocks use. */
+  --md-code-fg-color: #0e1116;
+  --md-code-bg-color: var(--code-surface);
+  --md-code-bg-color--light: color-mix(in srgb, var(--code-surface) 90%, transparent);
+  --md-code-bg-color--lighter: color-mix(in srgb, var(--code-surface) 54%, transparent);
+  --md-code-hl-color: var(--accent);
+  --md-code-hl-color--light: var(--accent-wash);
+  --md-code-hl-keyword-color: #a0111f;
+  --md-code-hl-operator-color: #a0111f;
+  --md-code-hl-function-color: #622cbc;
+  --md-code-hl-constant-color: #023b95;
+  --md-code-hl-number-color: #023b95;
+  --md-code-hl-string-color: #032563;
+  --md-code-hl-special-color: #032563;
+  --md-code-hl-variable-color: #702c00;
+  --md-code-hl-comment-color: #66707b;
+  --md-code-hl-name-color: var(--md-code-fg-color);
+  --md-code-hl-punctuation-color: var(--md-code-fg-color);
+  --md-code-hl-generic-color: #66707b;
+}
+
+[data-md-color-scheme="slate"] {
+  --md-code-fg-color: #f0f3f6;
+  --md-code-hl-keyword-color: #ff9492;
+  --md-code-hl-operator-color: #ff9492;
+  --md-code-hl-function-color: #dbb7ff;
+  --md-code-hl-constant-color: #91cbff;
+  --md-code-hl-number-color: #91cbff;
+  --md-code-hl-string-color: #addcff;
+  --md-code-hl-special-color: #addcff;
+  --md-code-hl-variable-color: #ffb757;
+  --md-code-hl-comment-color: #bdc4cc;
+  --md-code-hl-generic-color: #bdc4cc;
+}
+
+/* --------------- Base --------------- */
+
+body {
+  font-kerning: normal;
+  font-variant-ligatures: common-ligatures contextual;
+  text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }
 
-/* Headings — URW Classico, lighter weight for elegance */
-.md-typeset h1,
-.md-typeset h2,
-.md-typeset h3,
-.md-typeset h4,
-.md-typeset h5,
-.md-typeset h6 {
-  font-family: "URWClassicoRegular", Optima, "Segoe UI", Candara, sans-serif;
-  color: var(--md-default-fg-color);
+::selection {
+  background: var(--selection);
 }
 
-.md-typeset h1 {
-  font-weight: 400;
-  letter-spacing: -0.02em;
+:where(a, button, summary, label, [tabindex]):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+  border-radius: 2px;
 }
 
-.md-typeset h2 {
-  font-weight: 400;
+/* Small-caps labels: section names, "Contents", "Previous" / "Next". */
+.md-nav--lifted > .md-nav__list > .md-nav__item--active > .md-nav__link,
+.md-nav--secondary > .md-nav__title,
+.md-footer__direction,
+.md-top,
+.md-search-result__meta,
+.md-content__inner .footnote::before {
+  font-family: var(--font-heading);
+  font-size: var(--step--2);
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--ink-muted);
+}
+
+/* --------------- Header --------------- */
+
+.md-header {
+  background-color: var(--paper);
+  color: var(--ink);
+  border-bottom: 1px solid var(--rule);
+  box-shadow: none;
+  font-family: var(--font-heading);
+}
+
+.md-header--shadow {
+  box-shadow: none;
+}
+
+.md-header__title {
+  font-size: var(--step-1);
   letter-spacing: -0.01em;
 }
 
-/* Nav / header — match heading font */
-.md-header,
+.md-header__button {
+  color: var(--ink-muted);
+  transition: color 0.15s ease-out;
+}
+
+.md-header__button:hover {
+  opacity: 1;
+  color: var(--accent);
+}
+
+/* The logo plays the part of the site's mark: accent red, type-sized. */
+.md-header__button.md-logo,
+.md-nav__title .md-nav__button.md-logo {
+  color: var(--accent);
+}
+
+.md-header__option .md-icon svg {
+  width: 0.9rem;
+  height: 0.9rem;
+  margin: 0.15rem;
+}
+
+/* Repository link: the icon alone, as in the site's footer. */
+.md-header__source .md-source {
+  color: var(--ink-muted);
+  transition: color 0.15s ease-out;
+}
+
+.md-header__source .md-source:hover {
+  opacity: 1;
+  color: var(--accent);
+}
+
+@media screen and (min-width: 60em) {
+  .md-header__source {
+    width: auto;
+    max-width: none;
+    margin-left: 0.2rem;
+  }
+
+  .md-header__source .md-source__repository {
+    display: none;
+  }
+
+  .md-header__source .md-source__icon {
+    width: 2rem;
+  }
+
+  .md-header__source .md-source__icon svg {
+    margin-left: 0.4rem;
+  }
+}
+
+/* --------------- Search --------------- */
+
+/* The suggestion is ghost text laid under the input, so the two must share
+   one face and size or the completion drifts away from what was typed. */
+.md-search__input,
+.md-search__suggest {
+  font-family: var(--font-heading);
+}
+
+@media screen and (min-width: 60em) {
+  .md-search__form,
+  .md-search__form:hover {
+    background-color: var(--paper-raised);
+    border: 1px solid var(--rule);
+    border-radius: var(--radius);
+    color: var(--ink);
+    transition: border-color 0.12s, background-color 0.12s;
+  }
+
+  .md-search__form:hover {
+    border-color: var(--rule-strong);
+  }
+
+  .md-search__input,
+  .md-search__suggest {
+    font-size: var(--step--1);
+  }
+
+  .md-search__input::placeholder,
+  .md-search__input + .md-search__icon {
+    color: var(--ink-muted);
+  }
+
+  [data-md-toggle="search"]:checked ~ .md-header .md-search__form {
+    background-color: var(--paper);
+    border-color: var(--rule-strong);
+    border-radius: var(--radius) var(--radius) 0 0;
+    box-shadow: none;
+  }
+
+  [data-md-toggle="search"]:checked ~ .md-header .md-search__output {
+    border: 1px solid var(--rule-strong);
+    border-top: 0;
+    border-radius: 0 0 var(--radius) var(--radius);
+  }
+}
+
+.md-search-result__meta {
+  background-color: var(--paper-raised);
+  letter-spacing: 0.1em;
+}
+
+.md-search-result mark {
+  color: var(--accent);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.16em;
+}
+
+.md-search-result__article h1,
+.md-search-result__article h2 {
+  font-family: var(--font-heading);
+  font-weight: 700;
+}
+
+.md-search-result .md-typeset pre > code {
+  padding: 0.6em 0.8em;
+}
+
+/* --------------- Site navigation (tabs) ---------------
+   Past the drawer breakpoint the tabs move up into the header row, the way
+   the site keeps its section links beside the wordmark. */
+
 .md-tabs {
-  font-family: "URWClassicoRegular", Optima, "Segoe UI", Candara, sans-serif;
+  background-color: transparent;
+  color: var(--ink);
+  font-family: var(--font-heading);
 }
 
-/* Nav items — slightly larger for legibility at the top */
 .md-tabs__link {
-  font-size: 0.78rem;
+  margin-top: 0;
+  padding-block: 0.12rem 0.24rem;
+  position: relative;
+  font-size: clamp(0.688rem, 0.664rem + 0.15vw, 0.744rem);
+  font-weight: 700;
+  line-height: 1.28rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--ink-muted);
+  opacity: 1;
+  transition: color 0.15s ease-out;
 }
 
-/* Sidebar nav links — use the body serif for warmth */
-.md-nav__link {
-  font-family: var(--md-text-font);
+.md-tabs__link::after {
+  content: "";
+  position: absolute;
+  inset-inline: 0;
+  bottom: 0;
+  height: 2px;
+  background: var(--accent);
+  scale: 0 1;
+  transform-origin: 50%;
+  transition: scale 0.18s ease-out, background-color 0.15s ease-out;
+}
+
+.md-tabs__link:hover,
+.md-tabs__link:focus-visible,
+.md-tabs__item--active .md-tabs__link {
+  color: var(--ink);
+}
+
+.md-tabs__link:hover::after,
+.md-tabs__link:focus-visible::after,
+.md-tabs__item--active .md-tabs__link::after {
+  scale: 1;
+}
+
+.md-tabs__item--active .md-tabs__link::after {
+  background: color-mix(in srgb, var(--accent) 65%, transparent);
+}
+
+.md-tabs__item--active .md-tabs__link:hover::after,
+.md-tabs__item--active .md-tabs__link:focus-visible::after {
+  background: var(--accent);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .md-tabs__link,
+  .md-tabs__link::after {
+    transition: none;
+  }
+}
+
+@media screen and (min-width: 76.25em) {
+  /* One row: logo, title, tabs, theme switch, search, repository. The inner
+     wrapper is dissolved so its children and the tabs share one flex line;
+     the padding reproduces the wrapper's centred 61rem grid. */
+  .md-header {
+    display: flex;
+    align-items: center;
+    min-height: 3.4rem;
+    padding-inline: max(0.2rem, calc(50% - 30.3rem));
+  }
+
+  .md-header__inner {
+    display: contents;
+  }
+
+  .md-header__title {
+    order: 1;
+    flex: 1 1 0;
+    min-width: 0;
+    margin-left: 0.1rem;
+  }
+
+  .md-tabs {
+    order: 2;
+    flex: none;
+    width: auto;
+    overflow: visible;
+    margin-right: 0.5rem;
+  }
+
+  .md-header__option {
+    order: 3;
+  }
+
+  .md-search {
+    order: 4;
+  }
+
+  .md-header__source {
+    order: 5;
+  }
+
+  .md-tabs .md-grid {
+    max-width: none;
+    margin: 0;
+  }
+
+  .md-tabs__list {
+    margin: 0;
+    gap: 0 0.92rem;
+    overflow: visible;
+    contain: none;
+  }
+
+  .md-tabs__item {
+    height: auto;
+    padding: 0;
+  }
+
+  /* The search box widens over the tabs while it is open. */
+  [data-md-toggle="search"]:checked ~ .md-header .md-tabs {
+    display: none;
+  }
+
+  /* Material assumes a 4.8rem header once the tabs are part of it. */
+  .md-header--lifted ~ .md-container .md-sidebar {
+    top: calc(3.4rem + 1px);
+  }
+
+  .md-header--lifted ~ .md-container .md-typeset :target {
+    --md-scroll-margin: 4.4rem;
+  }
+}
+
+/* --------------- Sidebar: section pages and contents ---------------
+   The site's left-hand table of contents: right-aligned against a hairline,
+   quiet links, the current entry in the accent. */
+
+.md-nav {
+  font-family: var(--font-heading);
+  font-size: var(--step--1);
+  line-height: 1.4;
+}
+
+.md-nav--secondary .md-nav__link {
+  font-family: var(--font-body);
+}
+
+.md-nav__item .md-nav__link--active,
+.md-nav__item .md-nav__link--active code {
+  color: var(--accent);
+}
+
+@media screen and (min-width: 76.25em) {
+  .md-sidebar--primary {
+    padding-top: var(--space-l);
+  }
+
+  .md-sidebar--primary .md-sidebar__inner {
+    padding-right: var(--space-m);
+    border-right: 1px solid var(--rule);
+  }
+
+  .md-sidebar--primary .md-nav {
+    text-align: right;
+  }
+
+  [dir="ltr"] .md-nav--primary .md-nav__list {
+    padding-left: 0;
+    padding-bottom: 0;
+  }
+
+  .md-nav--primary .md-nav__item > .md-nav__link {
+    justify-content: flex-end;
+    margin-right: 0;
+    margin-top: 0.55em;
+  }
+
+  .md-nav--lifted > .md-nav__list > .md-nav__item > .md-nav:not(.md-nav--secondary),
+  .md-nav__item--section > .md-nav {
+    margin-left: 0;
+  }
+
+  /* The label of the current tab, set as the site sets "Contents". */
+  .md-nav--lifted > .md-nav__list > .md-nav__item--active > .md-nav__link {
+    margin-top: 0;
+    padding-bottom: 0.2rem;
+    box-shadow: 0 0 0.3rem 0.3rem var(--paper);
+  }
+
+  /* Pages of the current section. */
+  .md-nav__item--section > .md-nav > .md-nav__list > .md-nav__item > .md-nav__link {
+    font-weight: 700;
+    color: var(--ink);
+  }
+
+  .md-nav__item--section > .md-nav > .md-nav__list > .md-nav__item > .md-nav__link:is(:hover, :focus),
+  .md-nav__item--section > .md-nav > .md-nav__list > .md-nav__item > .md-nav__link--active {
+    color: var(--accent);
+  }
+
+  /* Contents of the current page. */
+  .md-nav--integrated > .md-nav__list > .md-nav__item--active .md-nav--secondary {
+    border-left: 0;
+    margin-bottom: 0.9em;
+  }
+
+  .md-nav--primary .md-nav--secondary .md-nav__link {
+    margin-top: 0.4em;
+    color: var(--ink-soft);
+  }
+
+  .md-nav--primary .md-nav--secondary .md-nav__link:is(:hover, :focus) {
+    color: var(--accent);
+  }
+
+  .md-nav--primary .md-nav--secondary .md-nav__link--active {
+    color: var(--accent);
+    font-weight: 700;
+  }
+
+  /* Nested levels step in from the right. */
+  .md-nav--primary .md-nav__item--nested .md-nav--secondary,
+  .md-nav--primary .md-nav--secondary .md-nav {
+    padding-right: 0.68rem;
+  }
+
+  .md-nav--primary .md-nav--secondary .md-nav {
+    margin-bottom: 0.55em;
+  }
+
+  /* Long identifiers wrap instead of being cut off. */
+  .md-nav--primary .md-nav__link .md-ellipsis {
+    overflow-wrap: anywhere;
+  }
+}
+
+/* The drawer on narrow screens keeps Material's layout in the site's colours. */
+@media screen and (max-width: 76.234375em) {
+  .md-nav--primary .md-nav__title[for="__drawer"] {
+    border-bottom: 1px solid var(--rule);
+    font-size: var(--step-1);
+    letter-spacing: -0.01em;
+  }
+
+  .md-nav--primary .md-nav__title {
+    background-color: var(--paper-raised);
+  }
+
+  .md-nav__source {
+    background-color: var(--paper-raised);
+    color: var(--ink-soft);
+    border-bottom: 1px solid var(--rule);
+  }
+}
+
+/* --------------- Page layout --------------- */
+
+.md-content__inner {
+  max-width: var(--measure);
+}
+
+@media screen and (min-width: 76.25em) {
+  .md-main__inner {
+    margin-top: var(--space-m);
+  }
+
+  [dir="ltr"] .md-sidebar--primary:not([hidden]) ~ .md-content > .md-content__inner {
+    margin-left: var(--space-l);
+  }
+}
+
+/* --------------- Prose --------------- */
+
+.md-typeset {
+  font-size: var(--step-0);
+  line-height: 1.58;
+}
+
+.md-content__inner :where(p, li, dd, dt, blockquote, figcaption, td, th) {
+  text-wrap: pretty;
+}
+
+.md-content__inner :is(h1, h2, h3, h4, h5, h6) {
+  font-family: var(--font-heading);
+  font-weight: 700;
+  letter-spacing: -0.005em;
+  line-height: 1.1;
+  text-wrap: balance;
+  text-transform: none;
+  color: var(--ink);
+}
+
+.md-content__inner h1 {
+  font-size: var(--step-4);
+  margin: 0 0 var(--space-m);
+  padding-bottom: var(--space-s);
+  border-bottom: 1px solid var(--rule);
+}
+
+.md-content__inner h2 {
+  font-size: var(--step-2);
+  margin: 2.2em 0 0;
+  padding-bottom: 0.15em;
+  border-bottom: 1px solid var(--rule);
+}
+
+.md-content__inner h3 {
+  font-size: var(--step-1);
+  margin: 1.75em 0 0;
+  color: var(--ink-soft);
+}
+
+.md-content__inner :is(h4, h5, h6) {
+  font-size: var(--step-0);
+  margin: 1.75em 0 0;
+  color: var(--ink-soft);
+}
+
+.md-content__inner :is(h2, h3, h4, h5, h6) + * {
+  margin-top: 0.55em;
+}
+
+.md-content__inner :is(ul, ol) li {
+  margin-bottom: 0.3em;
+}
+
+.md-content__inner hr {
+  border-bottom: 1px solid var(--rule);
+  margin-block: var(--space-l);
+}
+
+[dir="ltr"] .md-content__inner blockquote {
+  border-left: 2px solid var(--accent);
+  color: var(--ink-soft);
+  font-style: italic;
+  padding: 0.12rem 0 0.12rem 0.92rem;
+}
+
+/* Links: the accent, under a quieter rule that firms up on hover. */
+.md-content__inner a {
+  color: var(--accent);
+  text-decoration-line: underline;
+  text-decoration-thickness: 1px;
+  text-decoration-color: color-mix(in srgb, var(--accent) 40%, transparent);
+  text-underline-offset: 0.16em;
+  transition: text-decoration-color 0.12s, color 0.12s;
+}
+
+.md-content__inner a:is(:hover, :focus-visible) {
+  color: var(--accent-hover);
+  text-decoration-color: currentColor;
+}
+
+.md-content__inner a:is(.headerlink, .footnote-ref, .footnote-backref, .md-button, .md-content__button) {
+  text-decoration-line: none;
+}
+
+/* Links that leave the docs are marked, as in the writeup. The class comes
+   from javascripts/external-links.js. */
+.md-content__inner a.external:not(.md-button, :has(img))::after {
+  content: "↗";
+  display: inline-block;
+  margin-inline-start: 0.12em;
+  vertical-align: 0.22em;
+  font-size: 0.7em;
+  font-style: normal;
+  line-height: 1;
+  color: var(--ink-muted);
+}
+
+.md-content__inner a.external:not(.md-button, :has(img)):is(:hover, :focus-visible)::after {
+  color: var(--accent-hover);
+}
+
+.md-content__inner .headerlink {
+  color: var(--rule-strong);
+  font-family: var(--font-body);
+  font-weight: 400;
+}
+
+.md-content__inner :target {
+  background: var(--accent-wash);
+  border-radius: 2px;
+}
+
+.md-typeset .md-button {
+  font-family: var(--font-heading);
+  font-size: var(--step--1);
+  letter-spacing: 0.02em;
+  color: var(--ink-soft);
+  border: 1px solid var(--rule-strong);
+  border-radius: var(--radius);
+  padding: 0.5em 0.65em;
+}
+
+.md-typeset .md-button:is(:hover, :focus),
+.md-typeset .md-button--primary {
+  color: var(--accent);
+  border-color: var(--accent);
+  background: var(--accent-wash);
 }
 
 /* --------------- Code --------------- */
 
-/* Inline code */
-.md-typeset code:not(pre code) {
-  padding: 0.1em 0.4em;
-  border-radius: 3px;
-  font-size: 0.84em;
-}
-
-/* Code blocks — tighter line-height than prose */
+.md-typeset code,
+.md-typeset kbd,
 .md-typeset pre {
-  border-radius: 6px;
+  font-variant-ligatures: none;
 }
 
-.md-typeset pre code {
-  font-size: 0.82em;
+.md-typeset code {
+  font-size: 0.9em;
+}
+
+.md-typeset :not(pre) > code {
+  background: var(--paper-raised);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+  color: var(--ink);
+  padding: 0.1em 0.32em;
+  overflow-wrap: break-word;
+  word-break: normal;
+}
+
+.md-typeset a > code {
+  color: inherit;
+}
+
+.md-typeset pre > code {
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+  padding: var(--space-m);
+  font-size: var(--step--1);
   line-height: 1.55;
+  tab-size: 2;
 }
 
-/* --------------- Links --------------- */
-
-.md-typeset a {
-  text-decoration-thickness: 1px;
-  text-underline-offset: 0.15em;
+/* A titled block: the file name sits on the block's own frame. */
+.md-typeset .highlight span.filename {
+  background: var(--paper-raised);
+  border: 1px solid var(--rule);
+  border-bottom: 0;
+  border-radius: var(--radius) var(--radius) 0 0;
+  padding: 0.5em var(--space-m);
+  font-family: var(--font-mono);
+  font-size: var(--step--2);
+  font-weight: 400;
+  color: var(--ink-muted);
 }
 
-.md-typeset a:hover {
-  text-decoration-thickness: 2px;
+.md-typeset .highlight span.filename + pre > code {
+  border-radius: 0 0 var(--radius) var(--radius);
 }
 
-/* --------------- Admonitions — softer corners --------------- */
-
-.md-typeset .admonition,
-.md-typeset details {
-  border-radius: 6px;
+/* Decorators take the function colour, as GitHub's themes have it. */
+.md-typeset .highlight .nd {
+  color: var(--md-code-hl-function-color);
 }
 
-/* --------------- Footer --------------- */
+.md-typeset .highlight :is(.c, .c1, .ch, .cm, .cs, .sd) {
+  font-style: normal;
+}
+
+.md-code__button,
+.md-clipboard {
+  color: var(--ink-muted);
+}
+
+/* --------------- Tables ---------------
+   Rules between rows only; the header in the heading face over a firmer line. */
+
+.md-typeset__table {
+  display: block;
+}
+
+.md-content__inner table:not([class]) {
+  display: table;
+  width: auto;
+  min-width: 100%;
+  background: none;
+  border: 0;
+  border-radius: 0;
+  border-collapse: collapse;
+  font-size: var(--step--1);
+  font-variant-numeric: tabular-nums;
+}
+
+.md-content__inner table:not([class]) :is(th, td) {
+  min-width: 0;
+  padding: 0.45em 0.7em;
+  border: 0;
+  border-bottom: 1px solid var(--rule);
+  vertical-align: top;
+}
+
+.md-content__inner table:not([class]) thead th {
+  font-family: var(--font-heading);
+  font-weight: 700;
+  white-space: nowrap;
+  border-bottom: 2px solid var(--rule-strong);
+}
+
+.md-content__inner table:not([class]) tbody tr:last-child :is(th, td) {
+  border-bottom: 1px solid var(--rule-strong);
+}
+
+.md-content__inner table:not([class]) tbody tr:hover {
+  background: none;
+  box-shadow: none;
+}
+
+/* --------------- Callouts ---------------
+   Every admonition type shares the site's one callout: a raised ground, a
+   hairline frame and an accent edge. The icon still tells the types apart. */
+
+.md-typeset .admonition[class],
+.md-typeset details[class] {
+  background: var(--paper-raised);
+  border: 1px solid var(--rule);
+  border-left: 3px solid var(--accent);
+  border-radius: var(--radius);
+  box-shadow: none;
+  color: var(--ink);
+  font-size: var(--step--1);
+  padding: 0 var(--space-m);
+}
+
+.md-typeset .admonition[class]:focus-within,
+.md-typeset details[class]:focus-within {
+  box-shadow: none;
+}
+
+.md-typeset [class] > .admonition-title,
+.md-typeset [class] > summary {
+  background: none;
+  margin: 0 calc(var(--space-m) * -1);
+  padding: var(--space-s) var(--space-m) 0 calc(var(--space-m) + 1.4rem);
+  font-family: var(--font-heading);
+  font-size: var(--step-0);
+  font-weight: 700;
+}
+
+.md-typeset [class] > .admonition-title::before,
+.md-typeset [class] > summary::before {
+  background-color: var(--accent);
+  top: calc(var(--space-s) + 0.15em);
+  left: var(--space-m);
+  width: 0.9rem;
+  height: 0.9rem;
+}
+
+.md-typeset [class] > .admonition-title::after,
+.md-typeset [class] > summary::after {
+  color: var(--ink-muted);
+  top: calc(var(--space-s) + 0.15em);
+}
+
+.md-typeset [class] > .admonition-title code {
+  box-shadow: none;
+}
+
+/* --------------- Content tabs --------------- */
+
+.md-typeset .tabbed-labels {
+  font-family: var(--font-heading);
+  box-shadow: 0 -1px var(--rule) inset;
+}
+
+.js .md-typeset .tabbed-labels::before {
+  background: var(--accent);
+}
+
+/* --------------- Footnotes ---------------
+   A small-type apparatus at the foot of the page, under its own label. */
+
+.md-content__inner .footnote {
+  margin-top: var(--space-xl);
+  padding-top: var(--space-m);
+  border-top: 1px solid var(--rule);
+  font-size: var(--step--1);
+  color: var(--ink-soft);
+}
+
+.md-content__inner .footnote::before {
+  content: "Footnotes";
+  display: block;
+  margin-bottom: var(--space-s);
+}
+
+.md-content__inner .footnote > hr {
+  display: none;
+}
+
+.md-content__inner .footnote li::marker {
+  color: var(--ink-muted);
+  font-family: var(--font-heading);
+}
+
+.md-content__inner .footnote-ref {
+  font-family: var(--font-heading);
+  font-size: 0.78em;
+  font-weight: 700;
+  padding-inline: 0.12em;
+}
+
+.md-content__inner .footnote-backref {
+  font-family: var(--font-heading);
+}
+
+/* Footnote previews on hover: the site's pop-over. */
+.md-tooltip2__inner {
+  background: var(--paper-raised);
+  border: 1px solid var(--rule-strong);
+  border-radius: var(--radius);
+  box-shadow: 0 2px 10px var(--shadow);
+  color: var(--ink-soft);
+  font-family: var(--font-body);
+  font-size: var(--step--1);
+  line-height: 1.5;
+}
+
+/* --------------- Math --------------- */
+
+.md-typeset mjx-container:not([display]) {
+  white-space: nowrap;
+}
+
+.md-typeset mjx-container[display] {
+  padding-block: 0.28rem;
+  overflow: auto hidden;
+}
+
+/* \texttt{...} in the code face. MathJax sets the family inline, hence the
+   attribute match and the !important. */
+.md-typeset mjx-mtext[style*="monospace"] {
+  font-family: MJX-GP-ZERO, var(--font-mono) !important;
+  font-size: 0.9em;
+}
+
+/* --------------- API reference (mkdocstrings) --------------- */
+
+.md-content__inner .doc-heading {
+  font-family: var(--font-mono);
+  font-size: var(--step-0);
+  font-weight: 500;
+  letter-spacing: -0.01em;
+  line-height: 1.5;
+  color: var(--ink);
+}
+
+.md-content__inner .doc-heading code {
+  background: none;
+  border: 0;
+  padding: 0;
+  font-size: 1em;
+}
+
+.md-content__inner .doc-label code {
+  font-family: var(--font-heading);
+  font-size: var(--step--2);
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: var(--ink-muted);
+  border-radius: 999px;
+  padding: 0.3em 0.6em;
+}
+
+.md-content__inner .doc-contents details[class] > summary {
+  padding-bottom: var(--space-s);
+}
+
+/* --------------- Footer ---------------
+   Previous / next as the writeup's post navigation; the last line small and
+   muted over a hairline. */
 
 .md-footer {
-  font-family: "URWClassicoRegular", Optima, "Segoe UI", Candara, sans-serif;
+  font-family: var(--font-heading);
+}
+
+.md-footer__inner {
+  border-top: 1px solid var(--rule);
+  padding: var(--space-m) 0.8rem;
+  gap: var(--space-m);
+}
+
+.md-footer__link,
+.md-footer__link:hover {
+  margin: 0;
+  opacity: 1;
+  align-items: flex-start;
+}
+
+.md-footer__button {
+  display: none;
+}
+
+.md-footer__title {
+  max-width: 100%;
+  margin: 0;
+  padding: 0;
+  font-size: var(--step-0);
+  font-weight: 700;
+  line-height: 1.25;
+  transition: color 0.12s;
+}
+
+.md-footer__link:is(:hover, :focus-visible) .md-footer__title {
+  color: var(--accent);
+}
+
+.md-footer__direction {
+  position: static;
+  display: block;
+  margin: 0 0 0.16rem;
+  padding: 0;
+  opacity: 1;
+  letter-spacing: 0.12em;
+}
+
+/* Cosmetica has no arrows; the body face does. */
+.md-footer__link--prev .md-footer__direction::before {
+  content: "← ";
+  font-family: var(--font-body);
+  letter-spacing: 0;
+}
+
+.md-footer__link--next .md-footer__direction::after {
+  content: " →";
+  font-family: var(--font-body);
+  letter-spacing: 0;
+}
+
+.md-footer__link--next {
+  text-align: right;
+}
+
+.md-footer-meta {
+  border-top: 1px solid var(--rule);
+}
+
+.md-footer-meta__inner {
+  padding: var(--space-s) 0.8rem var(--space-m);
+}
+
+.md-copyright {
+  margin: 0;
+  font-family: var(--font-body);
+  font-size: var(--step--1);
+  color: var(--ink-muted);
+}
+
+html .md-footer-meta.md-typeset a {
+  color: var(--ink-muted);
+  text-decoration: underline 1px var(--rule-strong);
+  text-underline-offset: 0.16em;
+}
+
+html .md-footer-meta.md-typeset a:is(:hover, :focus) {
+  color: var(--accent);
+}
+
+/* --------------- Back to top --------------- */
+
+.md-top {
+  background-color: var(--paper);
+  border: 1px solid var(--rule-strong);
+  border-radius: 999px;
+  box-shadow: 0 2px 10px var(--shadow);
+  letter-spacing: 0.12em;
+  padding: 0.5em 1em 0.4em;
+}
+
+.md-top:is(:hover, :focus) {
+  background-color: var(--paper);
+  background-image: linear-gradient(var(--accent-wash), var(--accent-wash));
+  border-color: var(--accent);
+  color: var(--accent);
 }

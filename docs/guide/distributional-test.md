@@ -1,8 +1,6 @@
 # @distributional_test
 
-The `@distributional_test` decorator tests that a function's outputs follow a specified reference distribution, using a standard goodness-of-fit test.
-
-## Basic Usage
+`@stochastic_test` checks a mean. `@distributional_test` checks that a function's outputs follow a whole reference distribution, using a standard goodness-of-fit test.
 
 ```python
 from pytest_stochastic import distributional_test
@@ -18,99 +16,61 @@ def test_standard_normal(rng):
     return rng.standard_normal()
 ```
 
-The decorator:
+The decorator draws `n_samples` values from your function, runs the chosen test against the reference distribution, and passes if the p-value exceeds `significance`. Parameters are validated at import time.
 
-1. Validates parameters at import time
-2. At test time, draws `n_samples` from your function
-3. Runs the chosen goodness-of-fit test against the reference distribution
-4. Asserts the p-value exceeds the significance level
+It is a simpler tool than `@stochastic_test`. There are no declared properties, no bound selection and no early stopping. You choose the sample size yourself.
 
 ## Parameters
 
-### `reference` (scipy distribution)
+### `reference`
 
-A frozen scipy continuous distribution providing a `.cdf` method (and `.rvs` + `.ppf` for some tests). This is the distribution you claim your function follows.
+The distribution you claim your function follows: a frozen SciPy continuous distribution, which provides `.cdf` (and `.rvs` and `.ppf`, which some tests need).
 
 ```python
 from scipy import stats
 
-# Standard normal
-reference=stats.norm(0, 1)
-
-# Exponential with rate 2
-reference=stats.expon(scale=0.5)
-
-# Beta(2, 5)
-reference=stats.beta(2, 5)
+reference=stats.norm(0, 1)         # standard normal
+reference=stats.expon(scale=0.5)   # exponential with rate 2
+reference=stats.beta(2, 5)         # Beta(2, 5)
 ```
 
-### `test` (str, default: "ks")
+### `test` (default: "ks")
 
-The statistical test to use:
+| Test | | Use it |
+|------|---|---|
+| `"ks"` | Kolmogorov-Smirnov | by default; it works well for most continuous distributions |
+| `"anderson"` | Anderson-Darling (k-sample) | when the tails matter, since it weights them more than KS does |
+| `"chi2"` | Chi-squared goodness-of-fit | for discrete-like distributions, or when the CDF is expensive to evaluate pointwise |
 
-| Test | Description | Best for |
-|------|-------------|----------|
-| `"ks"` | Kolmogorov-Smirnov | General-purpose; sensitive to location and shape |
-| `"chi2"` | Chi-squared goodness-of-fit | Discrete-like distributions or when CDF is expensive |
-| `"anderson"` | Anderson-Darling (k-sample) | Better tail sensitivity than KS |
+The KS test is `scipy.stats.kstest(samples, reference.cdf)`, which compares the empirical CDF to the reference CDF.
 
-```python
-# Kolmogorov-Smirnov (default)
-@distributional_test(reference=stats.norm(0, 1), test="ks")
+The chi-squared test bins the samples by quantiles of the reference distribution ($\sqrt{n}$ bins, at least 10) and compares observed with expected counts.
 
-# Chi-squared
-@distributional_test(reference=stats.norm(0, 1), test="chi2")
+The Anderson test uses `scipy.stats.anderson_ksamp` to compare your samples with an equal-sized sample drawn from the reference distribution.
 
-# Anderson-Darling
-@distributional_test(reference=stats.norm(0, 1), test="anderson")
-```
+### `significance` (default: 1e-6)
 
-#### Test Details
-
-**KS test** uses `scipy.stats.kstest(samples, reference.cdf)`. It compares the empirical CDF to the reference CDF and is the most commonly used option.
-
-**Chi-squared test** bins samples using quantiles of the reference distribution ($\sqrt{n}$ bins, minimum 10), then compares observed vs. expected counts. Useful when the CDF is expensive to evaluate pointwise.
-
-**Anderson test** uses `scipy.stats.anderson_ksamp` to compare your samples against an equal-sized sample from the reference distribution. It has better sensitivity in the distribution tails than KS. Note that scipy caps its p-values to $[0.001, 0.25]$, so `significance` must lie in $[0.001, 0.25)$ for this test.
-
-### `significance` (float, default: 1e-6)
-
-The significance level $\alpha$. The test asserts $\text{p-value} > \alpha$. Lower values make the test less likely to falsely fail (analogous to `failure_prob` in `@stochastic_test`).
-
-```python
-# Very strict
-@distributional_test(reference=stats.norm(0, 1), significance=1e-8)
-
-# Relaxed
-@distributional_test(reference=stats.norm(0, 1), significance=0.01)
-```
+The significance level $\alpha$. The test passes when the p-value exceeds it, so a smaller value makes a false failure less likely, as `failure_prob` does for `@stochastic_test`.
 
 !!! warning "`test=\"anderson\"` requires `0.001 <= significance < 0.25`"
 
-    scipy's `anderson_ksamp` only reports p-values within $[0.001, 0.25]$.
+    SciPy's `anderson_ksamp` only reports p-values within $[0.001, 0.25]$.
     Below that floor the test could never fail, so the decorator rejects
     such configurations with a `ConfigurationError` at import time. Use
     `test="ks"`, which has exact p-values, when you need a smaller
     significance level.
 
-### `n_samples` (int, default: 10_000)
+### `n_samples` (default: 10_000)
 
-Number of samples to draw from the test function. More samples increase the test's power to detect distributional differences, but also increase runtime.
+How many samples to draw. More samples give the test more power to detect a difference, and take longer.
 
-```python
-@distributional_test(
-    reference=stats.norm(0, 1),
-    n_samples=50_000,  # More power to detect subtle differences
-)
-```
+### `seed` (default: None)
 
-### `seed` (int | None, default: None)
+Fixes the RNG seed. With `None`, a random seed is generated and reported on failure.
 
-Fix the RNG seed for reproducibility. When `None`, a random seed is generated and reported on failure.
+## The test function
 
-## Test Function Signature
-
-Like `@stochastic_test`, your function must return a numeric scalar and can optionally accept `rng`:
+As with `@stochastic_test`, the function returns one numeric scalar per call and may take an `rng` parameter:
 
 ```python
 @distributional_test(reference=stats.norm(0, 1))
@@ -120,7 +80,7 @@ def test_normal(rng):
 
 ## Output
 
-In verbose mode, the test reports the test statistic and p-value:
+With `pytest -v`, the test reports its statistic and p-value:
 
 ```
 test_dist.py::test_normal PASSED [ks, n=10000, stat=0.00812, p=0.523, sig=1e-06]
@@ -131,18 +91,3 @@ On failure:
 ```
 Distributional test FAILED [ks, n=10000, stat=0.142, p=2.3e-08, sig=1e-06] (seed=12345)
 ```
-
-## Choosing a Test
-
-- **Start with `"ks"`** &mdash; It is the default and works well for most continuous distributions.
-- **Use `"anderson"`** when tail behavior matters &mdash; Anderson-Darling gives more weight to the tails.
-- **Use `"chi2"`** for discrete-like distributions or when you need explicit control over binning behavior.
-
-## Differences from @stochastic_test
-
-| | @stochastic_test | @distributional_test |
-|---|---|---|
-| Tests | Mean of a scalar statistic | Full distributional fit |
-| Sample size | Computed from concentration bounds | User-specified `n_samples` |
-| Bound selection | Automatic from declared properties | N/A |
-| Output | Pass/fail on mean tolerance | Pass/fail on goodness-of-fit |
