@@ -2,9 +2,10 @@
    pytest-stochastic docs — the house style of ddimmery.com
 
    These pages are meant to read as a sibling of the writeup at
-   https://ddimmery.com/posts/pytest-stochastic/: the same three typefaces,
-   the same neutral grounds with one red accent, hairline rules instead of
-   boxes and shadows. The tokens below are that site's (src/styles/global.css
+   https://ddimmery.com/posts/pytest-stochastic/: the same body and code
+   faces, an Optima clone for headings as there (MgOpen Cosmetica here, for
+   its licence, where the site has URW Classico), the same neutral grounds
+   with one red accent, hairline rules instead of boxes and shadows. The tokens below are that site's (src/styles/global.css
    in ddimmery/web); the rest of the file maps them onto Material for MkDocs.
 
    Units: Material sets the root font size to 20px where the site uses 16px,
@@ -13,7 +14,10 @@
 
 /* --------------- Fonts ---------------
    Self-hosted, as on the site: no third-party requests. Browsers fetch only
-   the faces a page uses. See docs/assets/fonts/README.txt for provenance. */
+   the faces a page uses. See docs/assets/fonts/README.txt for provenance and
+   licences. The Cosmetica files are the upstream TrueType fonts, byte for
+   byte: their licence lets a modified font be distributed only under another
+   name, so they are not subset or recompressed. */
 
 @font-face {
   font-family: "Domitian";
@@ -45,29 +49,29 @@
 }
 
 @font-face {
-  font-family: "URW Classico";
-  src: url("../assets/fonts/URWClassico-Reg.woff2") format("woff2");
+  font-family: "MgOpen Cosmetica";
+  src: url("../assets/fonts/MgOpenCosmeticaRegular.ttf") format("truetype");
   font-weight: 400;
   font-style: normal;
   font-display: swap;
 }
 @font-face {
-  font-family: "URW Classico";
-  src: url("../assets/fonts/URWClassico-Ita.woff2") format("woff2");
+  font-family: "MgOpen Cosmetica";
+  src: url("../assets/fonts/MgOpenCosmeticaOblique.ttf") format("truetype");
   font-weight: 400;
   font-style: italic;
   font-display: swap;
 }
 @font-face {
-  font-family: "URW Classico";
-  src: url("../assets/fonts/URWClassico-Bol.woff2") format("woff2");
+  font-family: "MgOpen Cosmetica";
+  src: url("../assets/fonts/MgOpenCosmeticaBold.ttf") format("truetype");
   font-weight: 700;
   font-style: normal;
   font-display: swap;
 }
 @font-face {
-  font-family: "URW Classico";
-  src: url("../assets/fonts/URWClassico-BolIta.woff2") format("woff2");
+  font-family: "MgOpen Cosmetica";
+  src: url("../assets/fonts/MgOpenCosmeticaBoldOblique.ttf") format("truetype");
   font-weight: 700;
   font-style: italic;
   font-display: swap;
@@ -102,22 +106,22 @@
   line-gap-override: 19.3217%;
 }
 @font-face {
-  font-family: "URW Classico fallback";
+  font-family: "MgOpen Cosmetica fallback";
   src: local("Arial");
   font-weight: 400;
-  size-adjust: 96.9332%;
-  ascent-override: 99.4866%;
-  descent-override: 24.3301%;
-  line-gap-override: 15.4645%;
+  size-adjust: 96.1078%;
+  ascent-override: 94.8935%;
+  descent-override: 27.9894%;
+  line-gap-override: 0%;
 }
 @font-face {
-  font-family: "URW Classico fallback";
+  font-family: "MgOpen Cosmetica fallback";
   src: local("Arial Bold");
   font-weight: 700;
-  size-adjust: 90.0305%;
-  ascent-override: 107.1143%;
-  descent-override: 26.1955%;
-  line-gap-override: 16.6502%;
+  size-adjust: 92.1545%;
+  ascent-override: 100.592%;
+  descent-override: 30.0582%;
+  line-gap-override: 0%;
 }
 @font-face {
   font-family: "Monaspace Argon fallback";
@@ -134,7 +138,7 @@
 :root {
   --font-body: "Domitian", "Domitian fallback", Palatino, "Palatino Linotype",
     Georgia, serif;
-  --font-heading: "URW Classico", "URW Classico fallback", Optima, Candara,
+  --font-heading: "MgOpen Cosmetica", "MgOpen Cosmetica fallback", Optima, Candara,
     "Gill Sans", sans-serif;
   --font-mono: "Monaspace Argon", "Monaspace Argon fallback", ui-monospace,
     SFMono-Regular, Menlo, monospace;
@@ -1179,13 +1183,16 @@ body {
   letter-spacing: 0.12em;
 }
 
+/* Cosmetica has no arrows; the body face does. */
 .md-footer__link--prev .md-footer__direction::before {
   content: "← ";
+  font-family: var(--font-body);
   letter-spacing: 0;
 }
 
 .md-footer__link--next .md-footer__direction::after {
   content: " →";
+  font-family: var(--font-body);
   letter-spacing: 0;
 }
 
