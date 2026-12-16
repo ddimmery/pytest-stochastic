@@ -1,6 +1,0 @@
-Simulated CI history (fingerprint = what the key covers):
-  1. first run [test source + env]                           PASS n= 45 computed= 48 cached=  0  0.615s
-  2. unchanged code [test source + env]                      PASS n= 45 computed=  0 cached= 48  0.000s
-  3. stricter claim, miss_prob=1e-3                          PASS n= 64 computed= 16 cached= 48  0.200s
-  4. bug in a helper, key misses it [test source + env]      PASS n= 45 computed=  0 cached= 64  0.000s
-  5. bug, helper covered [test source + helper + env]        FAIL n= 38 computed= 40 cached=  0  0.509s

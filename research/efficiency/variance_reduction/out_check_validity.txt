@@ -1,4 +1,0 @@
-1. CV betting factor: max_j E[factor_j] = 1.000000000000068 (<= 1), min factor = 0 (>= 0)
-2. antithetic per-member product: max E = 0.999999998617218 when Cov <= 0; 1.9781 when Cov > 0 (invalid)
-3. stratified cycle product: max E = 0.999999999810836 (<= 1)
-4. monotonicity in the null: 0 violations in 5000 random paths

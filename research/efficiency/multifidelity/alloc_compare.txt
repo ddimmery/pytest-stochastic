@@ -1,9 +1,0 @@
-design                         allocation          cost   n by level  pass
-l10 corr in (0, 0.25)          greedy              2061   55.1/ 3.1  1.00
-l10 corr in (0, 0.25)          mlmc sqrt(V/C)      2924   40.1/ 6.3  1.00
-l10 corr in (0, 0.25)          greedy, >=10 full    4252   42.9/10.0  1.00
-l10 corr in (0, 0.25)          greedy, >=21 full    8307   55.5/21.0  1.00
-l40 corr in (0, 0.15) +var     greedy               625    4.3/ 1.0  1.00
-l40 corr in (0, 0.15) +var     mlmc sqrt(V/C)       625    4.3/ 1.0  1.00
-l40 corr in (0, 0.15) +var     greedy, >=10 full    3992    8.0/10.0  1.00
-l40 corr in (0, 0.15) +var     greedy, >=21 full    8268   15.0/21.0  1.00

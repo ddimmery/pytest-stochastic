@@ -1,3 +1,0 @@
-moons_mlp 2 levels: 1.7 ms per replicate
-linreg_sgd 2 levels: 3.2 ms per replicate
-linreg_sgd 3 levels: 22.2 ms per replicate

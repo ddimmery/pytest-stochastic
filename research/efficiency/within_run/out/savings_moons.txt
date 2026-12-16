@@ -1,6 +1,0 @@
-P(acc >= 0.9 certified, every 20) >= .8      healthy  pass  100%  runs   20.8 (max   45)  steps     5437  steps/run    261 (eval   39)  wall   0.52s
-P(acc >= 0.9 certified, every 20) >= .8      broken   pass    0%  runs   35.0 (max   58)  steps    11223  steps/run    321 (eval   21)  wall   0.84s
-P(acc >= 0.9 certified, every 50) >= .8      healthy  pass  100%  runs   21.2 (max   37)  steps     5480  steps/run    258 (eval   21)  wall   0.39s
-P(acc >= 0.9 certified, every 50) >= .8      broken   pass    0%  runs   28.4 (max   48)  steps     8781  steps/run    310 (eval   10)  wall   0.53s
-P(acc >= 0.88 certified, every 20) >= .8     healthy  pass  100%  runs   12.0 (max   21)  steps     2567  steps/run    214 (eval   39)  wall   0.26s
-P(acc >= 0.88 certified, every 20) >= .8     broken   pass    0%  runs   92.5 (max  146)  steps    29944  steps/run    324 (eval   24)  wall   2.33s
