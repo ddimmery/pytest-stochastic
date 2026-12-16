@@ -16,6 +16,7 @@ them is in `BRIEF.md`.
 | Thread | Directory |
 |---|---|
 | Literature survey | `literature/` |
+| Follow-up: function-independent levers, stacked; cross-commit monitoring | `stack/` |
 | Lower bounds, e-process design, claim design | `limits/` |
 | Multilevel / multi-fidelity / randomised truncation | `multifidelity/` |
 | Control variates and other variance reduction | `variance_reduction/` |
@@ -58,6 +59,51 @@ On the canonical example, then, the orders of magnitude come from parallel
 hardware, from stating the claim well, and from certificates where the
 procedure has them. Variance reduction from intermediate results is not
 competitive. The rest of this report says why, with the numbers.
+
+## Follow-up: stacking levers that don't depend on the function
+
+Certificates and strong proxies depend too much on the procedure under test.
+`stack/` measures only levers that use nothing but the claim, the
+declarations and the outcome stream, stacked. Details and validity are in
+`stack/NOTES.md`.
+
+Runs to pass a healthy test, cumulative:
+
+| Lever | Moons | Linear regression | Sampler | Battery median | Costs |
+|---|--:|--:|--:|--:|---|
+| Today | 44.0 | 141.9 | 78.7 | 1× | |
+| Cap-heavy betting prior, Cantelli family | 39.6 | 126.8 | 70.4 | 1.1× | nothing (opt-in; noisy outcomes cost 7–21% more) |
+| `miss_prob` = 0.1 per CI run, fresh seeds | 20.3 | 64.6 | 36.3 | 2.2× | a persisting bug survives *k* CI runs w.p. ≤ 0.1^*k* |
+| Clip at 10 tolerances | 7.0 | 7.0 | 11.7 | 6.2× | a pass rules out collapse rates ≥ ~30% instead of ≥ ~10% |
+| Tuned variance | 2.0 | 1.0 | 2.4 | 21× | trusted; failed on broken code (26% false passes) |
+
+The factors are nearly identical across the three problems and a battery of
+nine outcome distributions. With bounds only, the run count depends on the
+claim and `miss_prob`, not on the function.
+
+Two further multipliers stack on any row:
+
+- several claims sharing each run (2.2–3.3×);
+- parallel workers.
+
+**Monitoring across commits** is the one general lever that reaches an order
+of magnitude with bounds only and no claim change. It changes the kind of
+guarantee instead: each commit contributes *k* runs to one cross-commit
+e-detector. The detector is valid when commits differ arbitrarily, as long
+as each one is OK: P(false alarm within N runs) ≤ Nα. A bug is detected some
+commits after it lands.
+
+| | Runs per commit | vs certifying each commit | Detection delay (median, commits) |
+|---|--:|--:|--:|
+| Moons MLP | 1 / 2 / 4 | 44× / 22× / 11× | 36 / 18 / 9 |
+| Linear regression | 1 / 2 / 4 | 142× / 71× / 35× | 19 / 10 / 5 |
+| Metropolis sampler | 1 / 2 / 4 | 79× / 39× / 20× | 168 / 84 / 42 |
+
+No false alarms occurred in 200 histories each. At a measurable level, with
+α = 1e-3 and every run on the OK boundary, the false-alarm rates were
+0.02–0.08 against a bound of 0.2.
+
+The following sections are the original six-thread synthesis.
 
 ## 1. Throughput (`throughput/`)
 
@@ -296,7 +342,7 @@ full-batch training.
 ## 4. Recommendations
 
 In order of payoff for the canonical case. Items 1–5 keep every current
-guarantee with no new trusted assumption; items 6–7 are opt-ins whose
+guarantee with no new trusted assumption; items 6–8 are opt-ins whose
 trade-offs a user must accept knowingly.
 
 1. **Seed-indexed replicates, consumed in order, with `workers=` / `batch=`
@@ -319,7 +365,11 @@ trade-offs a user must accept knowingly.
    and never only in `bounds`, and no averaging of runs.
 6. **An opt-in "expensive" prior** that puts weight on the largest bet: up to
    15% fewer runs, at 7–21% more on cheap tests.
-7. **Declarations about the rest of training** (a range after checkpoint
+7. **A monitoring mode for CI** (`stack/`): a few runs per commit feed a
+   cross-commit e-detector with bounds only. 11–44× fewer runs per commit on
+   moons, in exchange for detection some commits after a bug lands instead
+   of a per-commit pass certificate.
+8. **Declarations about the rest of training** (a range after checkpoint
    *l*), presented as trusted, like `variance`. 7.5× on moons, and an explicit
    blind spot for late collapse.
 

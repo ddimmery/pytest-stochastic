@@ -1,0 +1,18 @@
+Detection: 50 healthy commits, then the broken variant; alpha = 1e-8 per run
+(over 1e5 runs of project history a false alarm has probability <= 1e-3).
+problem          k runs/commit vs certifying   delay (commits) median / 90% false alarms
+moons_mlp                    1           44x                   36 / 39               0/200
+moons_mlp                    2           22x                   18 / 19               0/200
+moons_mlp                    4           11x                    9 / 10               0/200
+linreg_sgd                   1          142x                   19 / 19               0/200
+linreg_sgd                   2           71x                   10 / 10               0/200
+linreg_sgd                   4           35x                    5 / 5                0/200
+metropolis_mean              1           79x                  168 / 170              0/200
+metropolis_mean              2           39x                   84 / 85               0/200
+metropolis_mean              4           20x                   42 / 43               0/200
+
+False alarms at alpha = 1e-3 with every commit exactly on the OK boundary,
+200 commits x 1 run (bound: P <= N alpha = 0.2):
+  moons_mlp        0.0225
+  linreg_sgd       0.0750
+  metropolis_mean  0.0480
