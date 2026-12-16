@@ -1,11 +1,11 @@
-"""Back-of-envelope numbers quoted in NOTES.md (no simulation; closed forms only).
+"""Back-of-envelope numbers for the literature survey (no simulation; closed forms only).
 
 Run: uv run python research/efficiency/literature/numbers.py
 """
 
 import math
 
-# Correlations of checkpoint metric with final metric, from BRIEF.md
+# Correlations of checkpoint metric with final metric, measured on 60 healthy runs of problems.py
 # (moons_mlp, 60 healthy runs): step -> rho, horizon 300.
 MOONS = {10: 0.05, 20: 0.19, 40: 0.37, 75: 0.54, 150: 0.82}
 HORIZON = 300

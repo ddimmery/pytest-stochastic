@@ -1,6 +1,6 @@
 """Claim design: how tolerance, side, bounds and the statistic move the floor.
 
-Prints the tables quoted in NOTES.md section 3.  Floors are point-mass
+Prints the claim-design tables.  Floors are point-mass
 floors (``lib.point_floors``, all replicates at the healthy mean, framework
 hypotheses); "fw" and "grapa" are mean replicates used on bootstrap
 sequences from the pools (100 seeds), healthy (pass) / broken (fail).

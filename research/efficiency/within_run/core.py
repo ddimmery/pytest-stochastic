@@ -20,7 +20,7 @@ are bounded in ``[a, b]``, then ``E[lo] <= E[Y] + delta (b - a)``, so the
 betting factor ``1 + lam (lo - m')`` (linear in ``lo``) is a valid factor
 for ``H: E[Y] <= m`` once the null is shifted to ``m' = m + delta (b - a)``
 (and mirror for ``up``).  The shift is the ``slack`` argument.  (For
-non-linear factors use a union bound over runs instead, see NOTES.md.)
+non-linear factors use a union bound over runs instead.)
 
 The run may be stopped at *any* time, by any rule -- including one that
 looks at the outer test's state -- because the interval it reports is a
