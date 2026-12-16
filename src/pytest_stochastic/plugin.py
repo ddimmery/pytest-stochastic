@@ -15,9 +15,17 @@ import numpy as np
 import pytest
 
 from .decorator import DISTRIBUTIONAL_TEST_MARKER, STOCHASTIC_TEST_MARKER, apply_tuned_variance
+from .fingerprint import (
+    FingerprintSession,
+    configure_session,
+    current_session,
+    set_current_node_id,
+)
 
 # Accumulated tune results for the session (written at the end).
 _tune_results: list[object] = []
+
+_outer_fingerprint_session = pytest.StashKey[FingerprintSession | None]()
 
 
 def pytest_configure(config: pytest.Config) -> None:
@@ -35,9 +43,24 @@ def pytest_configure(config: pytest.Config) -> None:
     set_project_root(Path(config.rootpath))
     _reset_tuned_params_cache()
 
+    # A pytest run inside a test (pytester) must not clobber the outer run's
+    # fingerprint session, so remember it and restore it at unconfigure.
+    config.stash[_outer_fingerprint_session] = current_session()
+    configure_session(
+        FingerprintSession(
+            Path(config.rootpath),
+            update=bool(config.getoption("stochastic_update_fingerprints", default=False)),
+        )
+    )
+
+
+def pytest_unconfigure(config: pytest.Config) -> None:
+    """Restore the fingerprint session of any enclosing pytest run."""
+    configure_session(config.stash.get(_outer_fingerprint_session, None))
+
 
 def pytest_addoption(parser: pytest.Parser) -> None:
-    """Register ``--stochastic-tune`` CLI options."""
+    """Register the ``--stochastic-*`` CLI options."""
     group = parser.getgroup("stochastic", "Stochastic testing options")
     group.addoption(
         "--stochastic-tune",
@@ -52,6 +75,23 @@ def pytest_addoption(parser: pytest.Parser) -> None:
         default=50_000,
         help="Number of samples to collect per test during tuning (default: 50000)",
     )
+    group.addoption(
+        "--stochastic-update-fingerprints",
+        action="store_true",
+        default=False,
+        help="Run fingerprinted tests in full and store the fingerprints of those "
+        "that pass in .stochastic-fingerprints.json",
+    )
+
+
+@pytest.hookimpl(hookwrapper=True)
+def pytest_runtest_protocol(item: pytest.Item, nextitem: pytest.Item | None) -> object:
+    """Tell fingerprinted tests which test they are running as."""
+    set_current_node_id(item.nodeid)
+    try:
+        yield
+    finally:
+        set_current_node_id(None)
 
 
 @pytest.hookimpl(tryfirst=True)
@@ -108,7 +148,15 @@ def pytest_runtest_call(item: pytest.Item) -> None:
 
 
 def pytest_sessionfinish(session: pytest.Session, exitstatus: int) -> None:
-    """Write accumulated tune results to .stochastic.toml at session end."""
+    """Write fingerprints and tune results at session end."""
+    fingerprints = current_session()
+    if fingerprints is not None:
+        count = len(fingerprints.pending)
+        path = fingerprints.flush()
+        reporter = session.config.pluginmanager.get_plugin("terminalreporter")
+        if path is not None and reporter is not None:
+            reporter.write_line(f"\nFingerprints of {count} test(s) written to {path}")
+
     if not _tune_results:
         return
 

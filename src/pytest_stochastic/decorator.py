@@ -12,9 +12,22 @@ from typing import Any, cast
 import numpy as np
 from scipy import stats as scipy_stats
 
-from .runtime import collect_samples, make_rng, run_test
+from .fingerprint import (
+    Fingerprint,
+    FingerprintSession,
+    FingerprintWarning,
+    claim_key,
+    compare_runs,
+    compute_runs,
+    current_node_id,
+    current_session,
+    describe,
+    new_entry,
+    resolve_fingerprint,
+)
+from .runtime import TestResult, bind_sampler, collect_samples, make_rng, run_test, to_scalar
 from .selection import TestPlan, build_plan
-from .types import ConfigurationError
+from .types import ConfigurationError, TestConfig
 from .validation import validate_and_build_config
 
 # Marker attribute set on decorated functions so the pytest plugin can
@@ -156,15 +169,128 @@ def apply_tuned_variance(test: Any, variants: Iterable[str]) -> None:
     _set_plan(test, build_plan(base.config, properties, sequential=base.sequential))
 
 
-def _pytest_signature(func: Any) -> inspect.Signature:
-    """Signature pytest should see: the test's parameters minus ``rng``.
+#: Parameters the framework injects into test functions.
+_INJECTED = frozenset({"rng", "fingerprint"})
 
-    Everything else (``self``, fixtures, parametrized arguments) is requested
-    from pytest as usual and passed through to every call of the function.
+
+def _pytest_signature(func: Any) -> inspect.Signature:
+    """Signature pytest should see: the test's parameters minus the injected ones.
+
+    ``rng`` and ``fingerprint`` are supplied by the framework.  Everything
+    else (``self``, fixtures, parametrized arguments) is requested from
+    pytest as usual and passed through to every call of the function.
     """
     signature = inspect.signature(func)
-    parameters = [p for name, p in signature.parameters.items() if name != "rng"]
+    parameters = [p for name, p in signature.parameters.items() if name not in _INJECTED]
     return signature.replace(parameters=parameters, return_annotation=inspect.Signature.empty)
+
+
+def _warn_fingerprint(func: Any, message: str) -> None:
+    """Warn about a fingerprint, pointing at the test's definition."""
+    code = getattr(func, "__code__", None)
+    if code is None:
+        warnings.warn(message, FingerprintWarning, stacklevel=3)
+    else:
+        warnings.warn_explicit(
+            message,
+            FingerprintWarning,
+            code.co_filename,
+            code.co_firstlineno,
+            module=func.__module__,
+        )
+
+
+def _run_fingerprinted(
+    func: Any,
+    plan: TestPlan,
+    config: TestConfig,
+    settings: Fingerprint,
+    session: FingerprintSession,
+    node_id: str,
+    seed: int | None,
+    args: tuple[object, ...],
+    kwargs: dict[str, object],
+) -> TestResult:
+    """Run a test that has ``fingerprint=`` set.
+
+    Normally the fingerprint is recomputed on its seeds and compared with the
+    stored one: a match passes the test at once; anything else runs the full
+    test.  With ``--stochastic-update-fingerprints`` the full test always
+    runs, and when it passes its fingerprint is stored.
+    """
+    claim = claim_key(config, config.declared_properties)
+    seeds = list(range(settings.seeds))
+
+    def draw(rng: np.random.Generator, recorder: Any) -> float:
+        return to_scalar(bind_sampler(func, rng, args, kwargs, recorder)(), 0, 1)
+
+    if not session.update:
+        stored = session.stored(node_id)
+        advice = (
+            "If it passes and the change is intended, run pytest "
+            f"--stochastic-update-fingerprints and commit {session.path.name}."
+        )
+        if stored is None:
+            reason = "no fingerprint is stored"
+            advice = (
+                "Run pytest --stochastic-update-fingerprints and commit "
+                f"{session.path.name} to store one."
+            )
+        elif stored.claim != claim:
+            reason = "the claim changed since the fingerprint was stored"
+        elif stored.seeds != seeds:
+            reason = "the number of fingerprint seeds changed"
+        else:
+            runs, values = compute_runs(draw, seeds)
+            comparison = compare_runs(stored.runs, runs, settings.rtol)
+            if comparison.matches(settings.rtol):
+                return TestResult(
+                    passed=True,
+                    estimate=float(np.mean(values)),
+                    expected=config.expected,
+                    tol=config.tol,
+                    n=len(seeds),
+                    bound_name=plan.bound.name,
+                    seed=seeds[0],
+                    message=(
+                        f"Stochastic test PASSED on its fingerprint: the {len(seeds)} "
+                        f"fingerprint run(s) match the stored ones "
+                        f"(relative distance {comparison.distance:.2g})"
+                    ),
+                    n_max=plan.n_max,
+                    fingerprint_distance=comparison.distance,
+                )
+            reason = f"the fingerprint changed ({describe(comparison)})"
+        _warn_fingerprint(
+            func,
+            f"{node_id}: {reason}, so the full test runs. {advice}",
+        )
+        return run_test(func, plan, seed=seed, args=args, kwargs=kwargs)
+
+    result = run_test(func, plan, seed=seed, args=args, kwargs=kwargs)
+    if not result.passed:
+        return result
+    runs, _ = compute_runs(draw, seeds)
+    again, _ = compute_runs(draw, seeds)
+    check = compare_runs(runs, again, settings.rtol)
+    if not check.matches(settings.rtol):
+        _warn_fingerprint(
+            func,
+            f"{node_id}: not storing a fingerprint, because two runs on the same seed "
+            f"differ ({describe(check)}). Make the test function depend on its rng "
+            "alone, or raise Fingerprint(rtol=...).",
+        )
+        return result
+    stored = session.stored(node_id)
+    if (
+        stored is not None
+        and stored.claim == claim
+        and stored.seeds == seeds
+        and compare_runs(stored.runs, runs, settings.rtol).matches(settings.rtol)
+    ):
+        return result  # unchanged: keep the stored fingerprint as it is
+    session.stage(node_id, new_entry(claim, seeds, runs))
+    return result
 
 
 def stochastic_test(
@@ -182,6 +308,7 @@ def stochastic_test(
     side: str = "two-sided",
     seed: int | None = None,
     sequential: bool = True,
+    fingerprint: bool | Fingerprint = False,
 ) -> Any:
     """Decorator that turns a scalar-returning function into a stochastic test.
 
@@ -237,7 +364,13 @@ def stochastic_test(
         stops as soon as its verdict is certified, typically after a small
         fraction of the worst-case sample count.  ``False`` always draws the
         full fixed sample size.
+    fingerprint:
+        ``True`` or :class:`~pytest_stochastic.Fingerprint` settings to pass
+        the test without running it while its fingerprint (what it computes
+        on a few fixed seeds) matches the one stored after its last full
+        passing run.  See the fingerprints guide.
     """
+    fingerprint_settings = resolve_fingerprint(fingerprint)
     # Validate eagerly at decoration time so misconfigurations surface
     # at import, not at test execution.
     config = validate_and_build_config(
@@ -270,13 +403,29 @@ def stochastic_test(
             if problem is not None:
                 _warn_tuned_variance_ignored(func, problem)
             plan = wrapper._stochastic_plan  # type: ignore[attr-defined]
-            result = run_test(func, plan, seed=seed, args=args, kwargs=kwargs)
+            session = current_session()
+            node_id = current_node_id()
+            if fingerprint_settings is not None and session is not None and node_id:
+                result = _run_fingerprinted(
+                    func,
+                    plan,
+                    config,
+                    fingerprint_settings,
+                    session,
+                    node_id,
+                    seed,
+                    args,
+                    kwargs,
+                )
+            else:
+                result = run_test(func, plan, seed=seed, args=args, kwargs=kwargs)
             wrapper._stochastic_result = result  # type: ignore[attr-defined]
             if not result.passed:
                 raise AssertionError(result.message)
 
-        # pytest must see the test's own parameters minus ``rng`` (which the
-        # framework injects), not the original signature.
+        # pytest must see the test's own parameters minus ``rng`` and
+        # ``fingerprint`` (which the framework injects), not the original
+        # signature.
         del wrapper.__wrapped__
         wrapper.__signature__ = _pytest_signature(func)  # type: ignore[attr-defined]
 
@@ -287,6 +436,7 @@ def stochastic_test(
         wrapper._stochastic_variants = set()  # type: ignore[attr-defined]
         wrapper._stochastic_tuned_problem = None  # type: ignore[attr-defined]
         wrapper._stochastic_result = None  # type: ignore[attr-defined]
+        wrapper._stochastic_fingerprint = fingerprint_settings  # type: ignore[attr-defined]
         _set_plan(wrapper, base_plan)
         return wrapper
 
@@ -414,7 +564,7 @@ def distributional_test(
             if not passed:
                 raise AssertionError(f"Distributional test FAILED {detail} (seed={actual_seed})")
 
-        # pytest must see the test's own parameters minus ``rng``.
+        # pytest must see the test's own parameters minus the injected ones.
         del wrapper.__wrapped__
         wrapper.__signature__ = _pytest_signature(func)  # type: ignore[attr-defined]
 

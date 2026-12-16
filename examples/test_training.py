@@ -11,6 +11,11 @@ each one so that it costs as few training runs as possible.
    the expected held-out accuracy is at least 90%.  One sample = one complete
    training run.
 
+   ``test_training_reaches_accuracy_fingerprinted`` is the first claim with
+   a fingerprint: once the full test has passed and its fingerprint is
+   stored, the test passes after one training run for as long as the code
+   computes exactly what it computed then.
+
 2. ``TestTrainedModel`` -- *this trained model is accurate*: a model trained
    once (in a fixture) classifies fresh examples correctly at least 90% of
    the time.  One sample = one prediction, so samples are cheap.
@@ -129,6 +134,27 @@ def test_training_reaches_accuracy(rng):
 )
 def test_training_reaches_accuracy_known_spread(rng):
     model = train(rng)
+    return accuracy(model, rng)
+
+
+# A fingerprint skips the training runs while nothing has changed.  Run
+# ``pytest --stochastic-update-fingerprints`` once: the full test runs and,
+# when it passes, the weights trained on a fixed seed (and the accuracy) are
+# stored in .stochastic-fingerprints.json.  From then on the test trains once
+# on that seed and passes if the result matches; if anything differs, the
+# full test runs.
+@stochastic_test(
+    expected=0.90,
+    atol=0.03,
+    bounds=(0.0, 1.0),
+    side="greater",
+    failure_prob=1e-8,
+    miss_prob=1e-2,
+    fingerprint=True,
+)
+def test_training_reaches_accuracy_fingerprinted(rng, fingerprint):
+    model = train(rng)
+    fingerprint(weights=model)
     return accuracy(model, rng)
 
 
