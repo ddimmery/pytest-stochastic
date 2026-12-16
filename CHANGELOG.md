@@ -9,6 +9,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Fingerprints.** `@stochastic_test(..., fingerprint=True)` lets an expensive
+  test pass after one run on a fixed seed while the code computes exactly what
+  it computed when the full test last passed. The test function can take a
+  `fingerprint` argument and record internal numbers with it (weights, a loss
+  curve). Each recorded array is stored as a hash and a 16-number random
+  projection, so a mismatch reports how far the numbers moved. Any difference
+  runs the full test. `pytest --stochastic-update-fingerprints` runs the full
+  tests and stores the fingerprints of those that pass in
+  `.stochastic-fingerprints.json`. In `examples/test_training.py` the
+  fingerprinted test takes 1 training run instead of 44.
 - **Early stopping.** `@stochastic_test` now monitors anytime-valid evidence
   (test supermartingales: a betting process for `bounds`, sub-Gaussian and
   Catoni-type processes for `sub_gaussian_param`, `variance` and `moment_bound`)

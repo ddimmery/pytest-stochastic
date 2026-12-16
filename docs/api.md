@@ -8,6 +8,8 @@
 
 ## Types
 
+::: pytest_stochastic.Fingerprint
+
 ::: pytest_stochastic.TestConfig
 
 ::: pytest_stochastic.BoundStrategy
@@ -25,3 +27,7 @@
 ::: pytest_stochastic.InvalidPropertyError
 
 ::: pytest_stochastic.PropertyViolationError
+
+## Warnings
+
+::: pytest_stochastic.FingerprintWarning

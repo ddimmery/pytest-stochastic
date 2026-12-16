@@ -137,4 +137,6 @@ Tens of training runs is a real cost. If one run takes seconds, 44 of them make 
 
 The options, best first: raise `miss_prob` and widen the tolerance as far as you can accept (the [table above](#how-many-runs-will-it-take) shows what that buys), declare the run-to-run variance if you've measured it, or test a trained model instead of the procedure.
 
+Most commits don't touch the training code at all. A [fingerprint](fingerprints.md) lets those pass after one training run: the test trains on a fixed seed and passes if the weights come out exactly as they did when the full test last passed. Any difference runs the full test.
+
 If none of that fits the budget, you'll end up fixing a seed and asserting on the result. That's a reasonable thing to do as long as you know what it tests, which is one draw. It tells you the code still produces what it produced last time. It doesn't tell you the procedure reaches the accuracy in expectation, and it can start failing after any change that shifts the random stream, bug or not.

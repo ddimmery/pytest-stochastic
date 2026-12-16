@@ -20,6 +20,14 @@ How many samples to collect per test while tuning. The default is 50,000.
 pytest --stochastic-tune --stochastic-tune-samples 100000
 ```
 
+### `--stochastic-update-fingerprints`
+
+Runs tests that have `fingerprint=` set in full, and stores the [fingerprints](guide/fingerprints.md) of those that pass in `.stochastic-fingerprints.json`. Without it, such a test passes on its stored fingerprint when that matches, and otherwise runs in full. The file is never written.
+
+```bash
+pytest --stochastic-update-fingerprints
+```
+
 ## Pytest markers
 
 The plugin registers a `stochastic` marker (it shows up in `pytest --markers` and works with `--strict-markers`) and applies it to every `@stochastic_test` and `@distributional_test` function, so you can filter on it:
@@ -35,6 +43,10 @@ pytest -m "not stochastic"
 ## .stochastic.toml
 
 The file tune mode writes. It lives in the pytest root directory (usually the project root) and is loaded automatically when present. Commit it, so that other developers and CI get the tuned parameters too. [Tune mode](guide/tune-mode.md#the-stochastictoml-file) describes its format and how re-tuning merges into it.
+
+## .stochastic-fingerprints.json
+
+The file `--stochastic-update-fingerprints` writes, in the pytest root directory. Commit it. [Fingerprints](guide/fingerprints.md#the-file) describes what it holds.
 
 ## The `stochastic_rng` fixture
 

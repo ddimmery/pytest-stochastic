@@ -167,6 +167,18 @@ Set to `False` to turn early stopping off. The test then always draws the full f
 @stochastic_test(expected=0.5, atol=0.05, bounds=(0, 1), sequential=False)
 ```
 
+#### `fingerprint` (bool | Fingerprint, default: False)
+
+Lets the test pass after a few runs on fixed seeds while it computes exactly what it computed when the full test last passed. The test function can take a `fingerprint` argument to record internal numbers. See [Fingerprints](fingerprints.md).
+
+```python
+@stochastic_test(expected=0.90, atol=0.03, bounds=(0, 1), side="greater", fingerprint=True)
+def test_training(rng, fingerprint):
+    model = train(rng)
+    fingerprint(weights=model)
+    return accuracy(model, rng)
+```
+
 ## Test function signature
 
 Your test function is called once per sample and must return one finite numeric scalar: a Python or NumPy number, or a zero-dimensional array or tensor (`np.asarray(0.3)`, a 0-d PyTorch or JAX tensor). Booleans, arrays with more than one element, `NaN` and infinities are rejected with an error that names the offending call.

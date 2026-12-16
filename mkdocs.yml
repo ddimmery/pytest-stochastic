@@ -94,6 +94,7 @@ nav:
       - "@stochastic_test": guide/stochastic-test.md
       - Early stopping: guide/sequential.md
       - Testing ML training: guide/ml-training.md
+      - Fingerprints: guide/fingerprints.md
       - "@distributional_test": guide/distributional-test.md
       - RNG & reproducibility: guide/rng.md
       - Tune mode: guide/tune-mode.md

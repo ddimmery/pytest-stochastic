@@ -19,6 +19,7 @@ import numpy as np
 import pytest
 
 from .bounds import _log_inv_delta, _mom_blocks_from_log, catoni_design
+from .fingerprint import NULL_RECORDER, FingerprintRecorder
 from .sequential import SequentialTest, bad_regions, passes_tolerance_rule
 from .types import BoundStrategy, EstimatorType, PropertyViolationError, TestConfig
 
@@ -30,13 +31,18 @@ if TYPE_CHECKING:
 # ---------------------------------------------------------------------------
 
 
-def _wants_rng(func: object) -> bool:
-    """Return True if *func*'s signature contains an ``rng`` parameter."""
+def _wants(func: object, name: str) -> bool:
+    """Return True if *func*'s signature contains a parameter called *name*."""
     try:
         sig = inspect.signature(func)  # type: ignore[arg-type]
     except (ValueError, TypeError):
         return False
-    return "rng" in sig.parameters
+    return name in sig.parameters
+
+
+def _wants_rng(func: object) -> bool:
+    """Return True if *func*'s signature contains an ``rng`` parameter."""
+    return _wants(func, "rng")
 
 
 def make_rng(seed: int | None = None) -> tuple[np.random.Generator, int]:
@@ -55,16 +61,20 @@ def bind_sampler(
     rng: np.random.Generator,
     args: tuple[object, ...] = (),
     kwargs: dict[str, object] | None = None,
+    recorder: FingerprintRecorder = NULL_RECORDER,
 ) -> Callable[[], object]:
     """Return a zero-argument callable that draws one sample from *func*.
 
     *args* / *kwargs* (e.g. ``self`` and pytest fixtures) are passed through
     on every call; the generator is injected when *func* has an ``rng``
-    parameter.
+    parameter, and *recorder* when it has a ``fingerprint`` parameter (by
+    default a recorder that does nothing).
     """
     call_kwargs = dict(kwargs or {})
-    if _wants_rng(func):
+    if _wants(func, "rng"):
         call_kwargs["rng"] = rng
+    if _wants(func, "fingerprint"):
+        call_kwargs["fingerprint"] = recorder
     return functools.partial(func, *args, **call_kwargs)  # type: ignore[arg-type]
 
 
@@ -293,6 +303,9 @@ class TestResult:
     stopped_early:
         ``True`` when the sequential stage certified the verdict before
         ``n_max`` samples.
+    fingerprint_distance:
+        Set when the test passed on its fingerprint instead of running: the
+        relative distance between the recomputed and the stored fingerprint.
     """
 
     __test__ = False  # not a pytest test class
@@ -307,15 +320,20 @@ class TestResult:
     message: str
     n_max: int | None = None
     stopped_early: bool = False
+    fingerprint_distance: float | None = None
 
     @property
     def method(self) -> str:
         """Short label for what decided the test."""
+        if self.fingerprint_distance is not None:
+            return "fingerprint"
         return "sequential" if self.stopped_early else self.bound_name
 
     @property
     def detail(self) -> str:
         """Concise summary for verbose test reports."""
+        if self.fingerprint_distance is not None:
+            return f"[fingerprint, n={self.n}, distance={self.fingerprint_distance:.2g}]"
         n = f"{self.n}/{self.n_max}" if self.stopped_early else f"{self.n}"
         return f"[{self.method}, n={n}, observed={self.estimate:.6g}]"
 
